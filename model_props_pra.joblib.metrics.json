@@ -1,56 +1,56 @@
 [
   {
     "modelo": "Baseline (promedio movil propio)",
-    "mae": 6.5875,
-    "rmse": 8.4186
+    "mae": 6.5831,
+    "rmse": 8.4022
   },
   {
     "modelo": "Regresion lineal",
-    "mae": 6.4267,
-    "rmse": 8.2089
+    "mae": 6.4339,
+    "rmse": 8.209
   },
   {
     "modelo": "Gradient Boosting",
-    "mae": 6.39,
-    "rmse": 8.1482
+    "mae": 6.4095,
+    "rmse": 8.157
   },
   {
     "modelo": "over_under (Gradient Boosting)",
-    "brier": 0.2486,
+    "brier": 0.2491,
     "brier_moneda": 0.25,
-    "acierto_over_under": 0.5429,
-    "acierto_si_confianza_60": 0.5843,
-    "pct_jugadas_confianza_60": 0.483,
+    "acierto_over_under": 0.5434,
+    "acierto_si_confianza_60": 0.5725,
+    "pct_jugadas_confianza_60": 0.4857,
     "calibracion": [
       {
         "rango": "0%-30%",
-        "n": 198,
+        "n": 165,
         "predicho": 0.243,
-        "real": 0.308
+        "real": 0.273
       },
       {
         "rango": "30%-40%",
-        "n": 971,
-        "predicho": 0.363,
-        "real": 0.441
+        "n": 1022,
+        "predicho": 0.365,
+        "real": 0.453
       },
       {
         "rango": "40%-50%",
-        "n": 1204,
-        "predicho": 0.443,
-        "real": 0.494
+        "n": 948,
+        "predicho": 0.436,
+        "real": 0.482
       },
       {
         "rango": "50%-60%",
-        "n": 91,
-        "predicho": 0.546,
-        "real": 0.484
+        "n": 345,
+        "predicho": 0.508,
+        "real": 0.51
       },
       {
         "rango": "60%-70%",
-        "n": 24,
-        "predicho": 0.627,
-        "real": 0.708
+        "n": 34,
+        "predicho": 0.679,
+        "real": 0.588
       }
     ]
   }
