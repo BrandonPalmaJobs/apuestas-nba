@@ -2,74 +2,68 @@
   "modelos": [
     {
       "modelo": "Linea estilo casa (fraccion del total)",
-      "mae": 6.532
+      "mae": 6.531
     },
     {
       "modelo": "Promedio del cuarto (anotados/permitidos)",
-      "mae": 6.57
+      "mae": 6.574
     },
     {
       "modelo": "Ritmo del cuarto x puntos por posesion",
-      "mae": 6.583
+      "mae": 6.585
     },
     {
       "modelo": "Promedio ajustado (localia + back-to-back)",
-      "mae": 6.547
+      "mae": 6.549
     },
     {
       "modelo": "Regresion lineal",
-      "mae": 6.509
+      "mae": 6.514
     },
     {
       "modelo": "Gradient Boosting",
-      "mae": 6.713
+      "mae": 6.793
     }
   ],
   "over_under": {
-    "brier": 0.2657,
+    "brier": 0.2646,
     "brier_moneda": 0.25,
-    "acierto_over_under": 0.4981,
-    "acierto_si_confianza_60": 0.5364,
-    "pct_jugadas_confianza_60": 0.412,
+    "acierto_over_under": 0.4664,
+    "acierto_si_confianza_60": 0.4628,
+    "pct_jugadas_confianza_60": 0.4515,
     "calibracion": [
       {
         "rango": "0%-30%",
-        "n": 31,
-        "predicho": 0.225,
-        "real": 0.29
-      },
-      {
-        "rango": "30%-40%",
-        "n": 21,
-        "predicho": 0.355,
+        "n": 30,
+        "predicho": 0.229,
         "real": 0.333
       },
       {
+        "rango": "30%-40%",
+        "n": 23,
+        "predicho": 0.355,
+        "real": 0.391
+      },
+      {
         "rango": "40%-50%",
-        "n": 26,
-        "predicho": 0.445,
-        "real": 0.5
+        "n": 31,
+        "predicho": 0.459,
+        "real": 0.516
       },
       {
         "rango": "50%-60%",
-        "n": 131,
-        "predicho": 0.538,
+        "n": 116,
+        "predicho": 0.549,
         "real": 0.466
       },
       {
         "rango": "60%-70%",
-        "n": 23,
-        "predicho": 0.652,
-        "real": 0.261
-      },
-      {
-        "rango": "70%-100%",
-        "n": 35,
-        "predicho": 0.792,
-        "real": 0.486
+        "n": 68,
+        "predicho": 0.625,
+        "real": 0.324
       }
     ]
   },
-  "n_train": 2136,
-  "n_test": 534
+  "n_train": 2144,
+  "n_test": 536
 }
