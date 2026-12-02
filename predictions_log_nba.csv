@@ -1,0 +1,5 @@
+logged_date,event_id,game_date,home_team,away_team,home_espn_id,away_espn_id,pred_total,model_total,baseline_total,pred_margin,model_margin,baseline_margin,pred_prob_home_win,model_win,actual_home_points,actual_away_points,actual_total,actual_margin,actual_home_win,evaluated
+2026-12-01,401910069,2026-12-02,PHI,MEM,20,29,231.069165612164,Baseline (formula puntos totales),,-3.580553501815188,Regresion lineal,,0.4636548194495191,Gradient Boosting,103.0,97.0,200.0,6.0,1.0,True
+2026-12-01,401910071,2026-12-02,CHI,NYK,4,18,221.2920763101781,Baseline (formula puntos totales),,3.558618627898043,Regresion lineal,,0.6098656352451551,Gradient Boosting,123.0,117.0,240.0,6.0,1.0,True
+2026-12-02,401910072,2026-12-02,HOU,TOR,10,28,219.98944925793973,Baseline (formula puntos totales),,6.483914968068661,Regresion lineal,,0.5174211961576042,Gradient Boosting,119.0,114.0,233.0,5.0,1.0,True
+2026-12-02,401910073,2026-12-02,PHX,LAC,21,12,222.98609369344447,Baseline (formula puntos totales),,9.375396723743622,Regresion lineal,,0.7460940452334578,Gradient Boosting,94.0,104.0,198.0,-10.0,0.0,True
