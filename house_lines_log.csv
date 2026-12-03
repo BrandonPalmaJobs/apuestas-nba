@@ -41,9 +41,15 @@ logged_at,market,event_id,game_date,subject_id,subject,team_espn_id,opp_espn_id,
 2026-11-13T23:53:40,q_total,401909304,2026-11-13,25@12,OKC @ LAC,12,25,q2,56.5,-109.8901098901099,55.17,0.4368,Promedio ajustado (localia + back-to-back),41.0,UNDER,True
 2026-11-13T23:53:40,q_team,401909304,2026-11-13,25,OKC,25,12,q2,28.5,-109.8901098901099,28.57,0.505,Promedio ajustado (localia + back-to-back),17.0,UNDER,True
 2026-11-13T23:53:40,q_team,401909304,2026-11-13,12,LAC,12,25,q2,26.5,-109.8901098901099,26.6,0.5065,Promedio ajustado (localia + back-to-back),24.0,UNDER,True
-2026-12-03T22:52:48,q_total,401910086,2026-12-03,27@14,WAS @ MIA,14,27,q1,58.5,-109.8901098901099,58.6,0.464,Linea estilo casa (fraccion del total),None,None,False
-2026-12-03T22:52:48,q_team,401910086,2026-12-03,27,WAS,27,14,q1,27.5,-109.8901098901099,27.18,0.4797,Linea estilo casa (fraccion del total),None,None,False
-2026-12-03T22:52:48,q_team,401910086,2026-12-03,14,MIA,14,27,q1,31.5,-109.8901098901099,31.41,0.4941,Linea estilo casa (fraccion del total),None,None,False
-2026-12-03T22:52:48,q_total,401910086,2026-12-03,27@14,WAS @ MIA,14,27,q2,57.5,-109.8901098901099,56.75,0.4653,Promedio ajustado (localia + back-to-back),None,None,False
-2026-12-03T22:52:48,q_team,401910086,2026-12-03,27,WAS,27,14,q2,26.5,-109.8901098901099,26.41,0.494,Promedio ajustado (localia + back-to-back),None,None,False
-2026-12-03T22:52:48,q_team,401910086,2026-12-03,14,MIA,14,27,q2,30.5,-109.8901098901099,30.34,0.4896,Promedio ajustado (localia + back-to-back),None,None,False
+2026-12-03T22:52:48,q_total,401910086,2026-12-03,27@14,WAS @ MIA,14,27,q1,58.5,-109.8901098901099,58.6,0.464,Linea estilo casa (fraccion del total),,,False
+2026-12-03T22:52:48,q_team,401910086,2026-12-03,27,WAS,27,14,q1,27.5,-109.8901098901099,27.18,0.4797,Linea estilo casa (fraccion del total),,,False
+2026-12-03T22:52:48,q_team,401910086,2026-12-03,14,MIA,14,27,q1,31.5,-109.8901098901099,31.41,0.4941,Linea estilo casa (fraccion del total),,,False
+2026-12-03T22:52:48,q_total,401910086,2026-12-03,27@14,WAS @ MIA,14,27,q2,57.5,-109.8901098901099,56.75,0.4653,Promedio ajustado (localia + back-to-back),,,False
+2026-12-03T22:52:48,q_team,401910086,2026-12-03,27,WAS,27,14,q2,26.5,-109.8901098901099,26.41,0.494,Promedio ajustado (localia + back-to-back),,,False
+2026-12-03T22:52:48,q_team,401910086,2026-12-03,14,MIA,14,27,q2,30.5,-109.8901098901099,30.34,0.4896,Promedio ajustado (localia + back-to-back),,,False
+2026-12-03T22:52:58,q_total,401910087,2026-12-03,5@4,CLE @ CHI,4,5,q1,59.5,-109.8901098901099,59.44,0.4624,Linea estilo casa (fraccion del total),None,None,False
+2026-12-03T22:52:58,q_team,401910087,2026-12-03,5,CLE,5,4,q1,29.5,-109.8901098901099,29.46,0.4974,Linea estilo casa (fraccion del total),None,None,False
+2026-12-03T22:52:58,q_team,401910087,2026-12-03,4,CHI,4,5,q1,29.5,-109.8901098901099,29.98,0.5318,Linea estilo casa (fraccion del total),None,None,False
+2026-12-03T22:52:58,q_total,401910087,2026-12-03,5@4,CLE @ CHI,4,5,q2,58.5,-109.8901098901099,59.82,0.5132,Promedio ajustado (localia + back-to-back),None,None,False
+2026-12-03T22:52:58,q_team,401910087,2026-12-03,5,CLE,5,4,q2,29.5,-109.8901098901099,29.74,0.5151,Promedio ajustado (localia + back-to-back),None,None,False
+2026-12-03T22:52:58,q_team,401910087,2026-12-03,4,CHI,4,5,q2,30.5,-109.8901098901099,30.08,0.4731,Promedio ajustado (localia + back-to-back),None,None,False
