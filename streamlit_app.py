@@ -690,6 +690,48 @@ def _manual_out_editor(names, key):
     return False
 
 
+def _render_pick_card(p, bundles, momio, run, origen="recomendado"):
+    """Una tarjeta de pick: linea, aciertos, prob. realista, 'Probar otra
+    linea' y boton 'Aposte'."""
+    label = pc.LABELS[p["prop"]]
+    if origen == "manual":
+        icono, nota = "👤", " · *agregado por ti*"
+    elif p.get("solido", True):
+        icono, nota = "⭐", ""
+    else:
+        icono, nota = "⚠️", " · *no pasa todas las pruebas (relleno)*"
+    col1, col2 = st.columns([4, 1])
+    col1.markdown(
+        f"{icono} **{p['player']}** ({p['team_abbr']}) — Mas de **{p['line']:.1f}**{nota}  \n"
+        f"La rompio **{p['hits']} de {p['n']}** · prob. realista {p['p_model']:.0%} · "
+        f"prediccion {p['pred']:.1f} (promedio {p['avg']:.1f}) · {p['min']:.0f} min"
+        + (f"  \n🚑 Fuera en su equipo: {p['companeros_fuera']}" if p["companeros_fuera"] else ""))
+    key = f"{run}_{origen}_{p['event_id']}_{p['player_id']}_{p['prop']}"
+    e1, e2 = col1.columns([1, 2])
+    my_line = e1.number_input("Probar otra linea", value=float(p["line"]), step=1.0, min_value=0.5,
+                              format="%.1f", key=f"pick_line_{key}")
+    curve = bundles[p["prop"]].get("sigma_curve")
+    p_new, hits_new, n_new = pp.evaluate_line(p["pred"], p["recent"] or [], curve, my_line)
+    if my_line != p["line"]:
+        prob_txt = f"prob. realista **{p_new:.0%}**" if p_new is not None else ""
+        e2.markdown(f"<br>Mas de **{my_line:.1f}**: {prob_txt} · la rompio **{hits_new} de {n_new}**",
+                    unsafe_allow_html=True)
+    if col2.button("Aposte", key=f"pick_bet_{key}", use_container_width=True):
+        p_needed = pp.american_to_prob(momio)
+        p_bet = p_new if p_new is not None else p["p_model"]
+        pt.log_bet({
+            "event_id": p["event_id"], "game_date": p["game_date"], "player_id": p["player_id"],
+            "player_name": p["player"], "team": p["team"], "team_espn_id": p["team_espn_id"],
+            "opponent": p["opponent"], "stat": p["prop"], "line": my_line, "side": "OVER",
+            "odds": momio, "pred": round(p["pred"], 2),
+            "model": "pick manual" if origen == "manual" else "pick recomendado",
+            "p_model": round(p_bet, 4), "p_needed": round(p_needed, 4), "edge": round(p_bet - p_needed, 4),
+        }, log_path=os.path.join(APP_DIR, pt.BETS_PATH))
+        ok, msg = git_sync.commit_and_push([pt.BETS_PATH], f"Pick registrado: {p['player']}", st.secrets, APP_DIR)
+        st.toast(f"Registrado: {p['player']} mas de {my_line} {label.lower()}"
+                 + ("" if ok else " (no se pudo guardar en GitHub)"))
+
+
 def _render_recommended_picks(df, bundles, run):
     if "recent_points" not in df.columns:
         st.info("Vuelve a tocar 'Cargar juegos' para calcular los picks recomendados.")
@@ -700,59 +742,39 @@ def _render_recommended_picks(df, bundles, run):
                             help="Las lineas seguras suelen pagar menos (ej. -150). Pon el que te de tu casa.")
     picks = pp.recommend_picks(df, bundles, per_stat=per_stat)
     st.caption(
-        f"Por cada partido: quien tiene mas probabilidad de romper su linea en PUNTOS, en REBOTES y en "
-        f"ASISTENCIAS (sin combinados). Solo jugadores con {pp.PICK_MIN_MINUTES}+ minutos estables y sin lesion "
-        f"propia; cada uno la rompio en {pp.PICK_MIN_HIT:.0%}+ de sus juegos recientes y el modelo lo ve por "
-        f"encima. La linea es la MAS ALTA que pasa las pruebas: si la de tu casa es mas baja, mejor todavia.")
-    if picks.empty:
-        st.info("Ningun jugador pasa las pruebas hoy. Es preferible no forzar picks.")
-        return
+        f"Por cada partido, en PUNTOS, REBOTES y ASISTENCIAS: ⭐ = pasa todas las pruebas ({pp.PICK_MIN_MINUTES}+ "
+        f"minutos estables, sin lesion, la rompio en {pp.PICK_MIN_HIT:.0%}+ de sus juegos y el modelo lo ve "
+        f"arriba). ⚠️ = relleno para completar la categoria: el mejor que sigue, con su linea mas segura, pero "
+        f"NO paso todas las pruebas. 👤 = jugador que agregaste tu. En todos puedes probar otra linea.")
 
     iconos = {"points": "🏀 Puntos", "rebounds": "💪 Rebotes", "assists": "🎯 Asistencias"}
-    for event_id in picks["event_id"].unique():
-        g = picks[picks["event_id"] == event_id]
-        r0 = g.iloc[0]
+    for event_id in df["event_id"].unique():
+        gdf = df[df["event_id"] == event_id]
+        g = picks[picks["event_id"] == event_id] if not picks.empty else picks
+        r0 = gdf.iloc[0]
         st.subheader(f"{r0['team_abbr']} vs {r0['opp_abbr']}")
         for k in pp.PICK_PROPS:
-            gk = g[g["prop"] == k]
-            if gk.empty:
-                continue
             st.markdown(f"**{iconos[k]}**")
+            gk = g[g["prop"] == k] if not g.empty else g
+            if gk.empty:
+                st.caption("Ningun jugador con minutos suficientes para esta categoria.")
+            shown = set()
             for _, p in gk.iterrows():
-                label = pc.LABELS[p["prop"]]
-                col1, col2 = st.columns([4, 1])
-                col1.markdown(
-                    f"⭐ **{p['player']}** ({p['team_abbr']}) — Mas de **{p['line']:.1f}**  \n"
-                    f"La rompio **{p['hits']} de {p['n']}** · prob. realista {p['p_model']:.0%} · "
-                    f"prediccion {p['pred']:.1f} (promedio {p['avg']:.1f}) · {p['min']:.0f} min"
-                    + (f"  \n🚑 Fuera en su equipo: {p['companeros_fuera']}" if p["companeros_fuera"] else ""))
-                # Probar otra linea (ej. la recomendada es 21.5 y quieres jugar 17.5)
-                e1, e2 = col1.columns([1, 2])
-                my_line = e1.number_input("Probar otra linea", value=float(p["line"]), step=1.0, min_value=0.5,
-                                          format="%.1f", key=f"pick_line_{run}_{p['player_id']}_{p['prop']}")
-                if my_line != p["line"]:
-                    p_new, hits_new, n_new = pp.evaluate_line(p["pred"], p["recent"] or [],
-                                                              bundles[p["prop"]].get("sigma_curve"), my_line)
-                    prob_txt = f"prob. realista **{p_new:.0%}**" if p_new is not None else ""
-                    e2.markdown(f"<br>Mas de **{my_line:.1f}**: {prob_txt} · la rompio **{hits_new} de {n_new}**",
-                                unsafe_allow_html=True)
-                if col2.button("Aposte", key=f"pick_bet_{run}_{p['player_id']}_{p['prop']}",
-                               use_container_width=True):
-                    p_needed = pp.american_to_prob(momio)
-                    p_bet = p["p_model"] if my_line == p["line"] else (pp.evaluate_line(
-                        p["pred"], p["recent"] or [], bundles[p["prop"]].get("sigma_curve"), my_line)[0] or p["p_model"])
-                    pt.log_bet({
-                        "event_id": p["event_id"], "game_date": p["game_date"], "player_id": p["player_id"],
-                        "player_name": p["player"], "team": p["team"], "team_espn_id": p["team_espn_id"],
-                        "opponent": p["opponent"], "stat": p["prop"], "line": my_line, "side": p["side"],
-                        "odds": momio, "pred": round(p["pred"], 2), "model": "pick recomendado",
-                        "p_model": round(p_bet, 4), "p_needed": round(p_needed, 4),
-                        "edge": round(p_bet - p_needed, 4),
-                    }, log_path=os.path.join(APP_DIR, pt.BETS_PATH))
-                    ok, msg = git_sync.commit_and_push([pt.BETS_PATH], f"Pick registrado: {p['player']}",
-                                                       st.secrets, APP_DIR)
-                    st.toast(f"Registrado: {p['player']} mas de {my_line} {label.lower()}"
-                             + ("" if ok else " (no se pudo guardar en GitHub)"))
+                shown.add(p["player_id"])
+                _render_pick_card(p, bundles, momio, run)
+            # Agregar jugadores a mano
+            opciones = {f"{x['player']} ({x['team_abbr']})": x["player_id"]
+                        for _, x in gdf.sort_values("min", ascending=False).iterrows()
+                        if x["player_id"] not in shown}
+            elegidos = st.multiselect(f"➕ Agregar jugador en {iconos[k].split(' ', 1)[1].lower()}",
+                                      list(opciones), key=f"add_{run}_{event_id}_{k}")
+            for nombre in elegidos:
+                row = gdf[gdf["player_id"] == opciones[nombre]].iloc[0]
+                mp = pp.player_pick(row, k, bundles)
+                if mp:
+                    _render_pick_card(mp, bundles, momio, run, origen="manual")
+                else:
+                    st.caption(f"{nombre}: no hay suficientes juegos recientes para calcularlo.")
         st.divider()
 
 

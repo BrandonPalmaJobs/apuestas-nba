@@ -462,11 +462,57 @@ def _pick_for_prop(pred, values, curve, min_line, avg=None):
     return best
 
 
+FALLBACK_MIN_MINUTES = 15
+
+
+def _fallback_pick(pred, values, curve, min_line, avg=None):
+    """Cuando nadie mas pasa las pruebas: la linea mas segura que todavia
+    sea realista (al menos 80% de su promedio). Se marca como NO solida."""
+    vals = [v for v in values if v is not None]
+    if len(vals) < 3 or not curve:
+        return None
+    avg = avg if avg else sum(vals) / len(vals)
+    line = max(min_line, int(PICK_OVER_MIN_FRAC * avg) + 0.5)
+    p_raw = ptr.prob_over(pred, line, curve, raw=True)
+    hits = sum(v > line for v in vals)
+    return {"side": "OVER", "line": line, "p_model": ptr.prob_over(pred, line, curve), "hits": hits,
+            "n": len(vals), "score": min(p_raw, (hits + 1) / (len(vals) + 2))}
+
+
+def _pick_row(row, k, cand, solid):
+    return {
+        "player_id": row["player_id"], "player": row["player"], "team": row["team"],
+        "team_abbr": row["team_abbr"], "team_espn_id": row["team_espn_id"],
+        "opponent": row["opponent"], "opp_abbr": row["opp_abbr"], "event_id": row["event_id"],
+        "game_date": row["game_date"], "min": row["min"], "prop": k,
+        "side": cand["side"], "line": cand["line"], "pred": row[f"pred_{k}"],
+        "avg": row.get(f"avg_{k}"), "p_model": cand["p_model"],
+        "hits": cand["hits"], "n": cand["n"], "score": cand["score"], "solido": solid,
+        "companeros_fuera": row.get("companeros_fuera") or "",
+        "recent": [v for v in (row.get(f"recent_{k}") or []) if v is not None],
+    }
+
+
+def player_pick(row, k, bundles):
+    """Pick de un jugador elegido a mano: la linea solida si la tiene; si no,
+    la mas segura realista (marcada como no solida)."""
+    if k not in bundles or f"pred_{k}" not in row:
+        return None
+    curve = bundles[k].get("sigma_curve")
+    cand = _pick_for_prop(row[f"pred_{k}"], row.get(f"recent_{k}") or [], curve, PICK_MIN_LINE[k],
+                          avg=row.get(f"avg_{k}"))
+    if cand:
+        return _pick_row(row, k, cand, True)
+    cand = _fallback_pick(row[f"pred_{k}"], row.get(f"recent_{k}") or [], curve, PICK_MIN_LINE[k],
+                          avg=row.get(f"avg_{k}"))
+    return _pick_row(row, k, cand, False) if cand else None
+
+
 def recommend_picks(df, bundles, per_stat=2):
-    """Por cada juego y cada estadistica (puntos, rebotes, asistencias), los
-    `per_stat` jugadores con mas probabilidad de romper su linea (de ambos
-    equipos). Solo jugadores con minutos altos y estables y sin reporte de
-    lesion propio. Un jugador puede salir en mas de una categoria."""
+    """Por cada juego y cada estadistica (puntos, rebotes, asistencias),
+    SIEMPRE `per_stat` jugadores (de ambos equipos): primero los que pasan
+    todas las pruebas (solidos) y, si faltan, se completa con los mejores
+    que siguen, marcados como NO solidos."""
     import statistics as stx
     picks = []
     for _, row in df.iterrows():
@@ -474,31 +520,26 @@ def recommend_picks(df, bundles, per_stat=2):
         if any(x in status for x in PICK_EXCLUDE_STATUS):
             continue
         mins = [m for m in (row.get("recent_min") or []) if m]
-        if len(mins) < PICK_MIN_GAMES or stx.mean(mins) < PICK_MIN_MINUTES:
+        if len(mins) < 3 or stx.mean(mins) < FALLBACK_MIN_MINUTES:
             continue
-        if stx.pstdev(mins) / stx.mean(mins) > PICK_MAX_MIN_CV:
-            continue
+        stable = (len(mins) >= PICK_MIN_GAMES and stx.mean(mins) >= PICK_MIN_MINUTES
+                  and stx.pstdev(mins) / stx.mean(mins) <= PICK_MAX_MIN_CV)
         for k in PICK_PROPS:
             if k not in bundles or f"pred_{k}" not in row:
                 continue
-            cand = _pick_for_prop(row[f"pred_{k}"], row.get(f"recent_{k}") or [],
-                                  bundles[k].get("sigma_curve"), PICK_MIN_LINE[k], avg=row.get(f"avg_{k}"))
-            if not cand:
+            curve = bundles[k].get("sigma_curve")
+            cand = _pick_for_prop(row[f"pred_{k}"], row.get(f"recent_{k}") or [], curve, PICK_MIN_LINE[k],
+                                  avg=row.get(f"avg_{k}")) if stable else None
+            if cand:
+                picks.append(_pick_row(row, k, cand, True))
                 continue
-            picks.append({
-                "player_id": row["player_id"], "player": row["player"], "team": row["team"],
-                "team_abbr": row["team_abbr"], "team_espn_id": row["team_espn_id"],
-                "opponent": row["opponent"], "opp_abbr": row["opp_abbr"], "event_id": row["event_id"],
-                "game_date": row["game_date"], "min": row["min"], "prop": k,
-                "side": cand["side"], "line": cand["line"], "pred": row[f"pred_{k}"],
-                "avg": row.get(f"avg_{k}"), "p_model": cand["p_model"],
-                "hits": cand["hits"], "n": cand["n"], "score": cand["score"],
-                "companeros_fuera": row.get("companeros_fuera") or "",
-                "recent": [v for v in (row.get(f"recent_{k}") or []) if v is not None],
-            })
+            cand = _fallback_pick(row[f"pred_{k}"], row.get(f"recent_{k}") or [], curve, PICK_MIN_LINE[k],
+                                  avg=row.get(f"avg_{k}"))
+            if cand:
+                picks.append(_pick_row(row, k, cand, False))
     if not picks:
         return pd.DataFrame()
-    out = pd.DataFrame(picks).sort_values("score", ascending=False)
+    out = pd.DataFrame(picks).sort_values(["solido", "score"], ascending=[False, False])
     return out.groupby(["event_id", "prop"], sort=False).head(per_stat).reset_index(drop=True)
 
 
