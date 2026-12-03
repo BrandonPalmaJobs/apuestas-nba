@@ -726,20 +726,32 @@ def _render_recommended_picks(df, bundles, run):
                     f"La rompio **{p['hits']} de {p['n']}** · prob. realista {p['p_model']:.0%} · "
                     f"prediccion {p['pred']:.1f} (promedio {p['avg']:.1f}) · {p['min']:.0f} min"
                     + (f"  \n🚑 Fuera en su equipo: {p['companeros_fuera']}" if p["companeros_fuera"] else ""))
+                # Probar otra linea (ej. la recomendada es 21.5 y quieres jugar 17.5)
+                e1, e2 = col1.columns([1, 2])
+                my_line = e1.number_input("Probar otra linea", value=float(p["line"]), step=1.0, min_value=0.5,
+                                          format="%.1f", key=f"pick_line_{run}_{p['player_id']}_{p['prop']}")
+                if my_line != p["line"]:
+                    p_new, hits_new, n_new = pp.evaluate_line(p["pred"], p["recent"] or [],
+                                                              bundles[p["prop"]].get("sigma_curve"), my_line)
+                    prob_txt = f"prob. realista **{p_new:.0%}**" if p_new is not None else ""
+                    e2.markdown(f"<br>Mas de **{my_line:.1f}**: {prob_txt} · la rompio **{hits_new} de {n_new}**",
+                                unsafe_allow_html=True)
                 if col2.button("Aposte", key=f"pick_bet_{run}_{p['player_id']}_{p['prop']}",
                                use_container_width=True):
                     p_needed = pp.american_to_prob(momio)
+                    p_bet = p["p_model"] if my_line == p["line"] else (pp.evaluate_line(
+                        p["pred"], p["recent"] or [], bundles[p["prop"]].get("sigma_curve"), my_line)[0] or p["p_model"])
                     pt.log_bet({
                         "event_id": p["event_id"], "game_date": p["game_date"], "player_id": p["player_id"],
                         "player_name": p["player"], "team": p["team"], "team_espn_id": p["team_espn_id"],
-                        "opponent": p["opponent"], "stat": p["prop"], "line": p["line"], "side": p["side"],
+                        "opponent": p["opponent"], "stat": p["prop"], "line": my_line, "side": p["side"],
                         "odds": momio, "pred": round(p["pred"], 2), "model": "pick recomendado",
-                        "p_model": round(p["p_model"], 4), "p_needed": round(p_needed, 4),
-                        "edge": round(p["p_model"] - p_needed, 4),
+                        "p_model": round(p_bet, 4), "p_needed": round(p_needed, 4),
+                        "edge": round(p_bet - p_needed, 4),
                     }, log_path=os.path.join(APP_DIR, pt.BETS_PATH))
                     ok, msg = git_sync.commit_and_push([pt.BETS_PATH], f"Pick registrado: {p['player']}",
                                                        st.secrets, APP_DIR)
-                    st.toast(f"Registrado: {p['player']} mas de {p['line']} {label.lower()}"
+                    st.toast(f"Registrado: {p['player']} mas de {my_line} {label.lower()}"
                              + ("" if ok else " (no se pudo guardar en GitHub)"))
         st.divider()
 

@@ -494,11 +494,20 @@ def recommend_picks(df, bundles, per_stat=2):
                 "avg": row.get(f"avg_{k}"), "p_model": cand["p_model"],
                 "hits": cand["hits"], "n": cand["n"], "score": cand["score"],
                 "companeros_fuera": row.get("companeros_fuera") or "",
+                "recent": [v for v in (row.get(f"recent_{k}") or []) if v is not None],
             })
     if not picks:
         return pd.DataFrame()
     out = pd.DataFrame(picks).sort_values("score", ascending=False)
     return out.groupby(["event_id", "prop"], sort=False).head(per_stat).reset_index(drop=True)
+
+
+def evaluate_line(pred, recent, curve, line):
+    """Para una linea elegida por el usuario: probabilidad realista de over y
+    cuantas veces la rompio en sus juegos recientes."""
+    p = ptr.prob_over(pred, line, curve) if curve else None
+    hits = sum(v > line for v in recent)
+    return p, hits, len(recent)
 
 
 # ---------------------------------------------------------------------------
