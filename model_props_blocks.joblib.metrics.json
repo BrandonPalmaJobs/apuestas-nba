@@ -16,29 +16,29 @@
   },
   {
     "modelo": "over_under (Baseline (promedio movil propio))",
-    "brier": 0.1911,
+    "brier": 0.1908,
     "brier_moneda": 0.25,
     "acierto_over_under": 0.7145,
-    "acierto_si_confianza_60": 0.7598,
-    "pct_jugadas_confianza_60": 0.7944,
+    "acierto_si_confianza_60": 0.7403,
+    "pct_jugadas_confianza_60": 0.9112,
     "calibracion": [
       {
         "rango": "0%-30%",
-        "n": 1794,
-        "predicho": 0.216,
-        "real": 0.217
+        "n": 1567,
+        "predicho": 0.215,
+        "real": 0.198
       },
       {
         "rango": "30%-40%",
-        "n": 254,
-        "predicho": 0.362,
-        "real": 0.402
+        "n": 782,
+        "predicho": 0.35,
+        "real": 0.382
       },
       {
         "rango": "40%-50%",
-        "n": 530,
-        "predicho": 0.435,
-        "real": 0.46
+        "n": 229,
+        "predicho": 0.434,
+        "real": 0.55
       }
     ]
   }

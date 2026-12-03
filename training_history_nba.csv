@@ -49,3 +49,4 @@ timestamp,n_rows,modelo_total,mae_total,mae_total_baseline,modelo_margin,mae_mar
 2026-12-02T06:57:59,2699,Baseline (formula puntos totales),15.2552,15.2552,Regresion lineal,11.8327,12.0663,Gradient Boosting,0.2079,0.2088
 2026-12-03T11:38:29,2710,Baseline (formula puntos totales),15.3447,15.3447,Regresion lineal,11.7781,12.0139,Baseline (formula -> logistica),0.2064,0.2064
 2026-12-03T21:22:44,2710,Baseline (formula puntos totales),15.3447,15.3447,Regresion lineal,11.7781,12.0139,Baseline (formula -> logistica),0.2064,0.2064
+2026-12-03T22:13:25,2710,Baseline (formula puntos totales),15.3447,15.3447,Regresion lineal,11.7781,12.0139,Baseline (formula -> logistica),0.2064,0.2064

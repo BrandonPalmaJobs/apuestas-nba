@@ -16,41 +16,41 @@
   },
   {
     "modelo": "over_under (Gradient Boosting)",
-    "brier": 0.216,
+    "brier": 0.2163,
     "brier_moneda": 0.25,
-    "acierto_over_under": 0.649,
-    "acierto_si_confianza_60": 0.7021,
-    "pct_jugadas_confianza_60": 0.621,
+    "acierto_over_under": 0.6455,
+    "acierto_si_confianza_60": 0.7032,
+    "pct_jugadas_confianza_60": 0.6404,
     "calibracion": [
       {
         "rango": "0%-30%",
-        "n": 782,
-        "predicho": 0.207,
-        "real": 0.217
+        "n": 762,
+        "predicho": 0.228,
+        "real": 0.214
       },
       {
         "rango": "30%-40%",
-        "n": 793,
-        "predicho": 0.374,
-        "real": 0.377
+        "n": 779,
+        "predicho": 0.354,
+        "real": 0.375
       },
       {
         "rango": "40%-50%",
-        "n": 561,
-        "predicho": 0.471,
-        "real": 0.428
+        "n": 512,
+        "predicho": 0.449,
+        "real": 0.424
       },
       {
         "rango": "50%-60%",
-        "n": 416,
-        "predicho": 0.559,
-        "real": 0.548
+        "n": 415,
+        "predicho": 0.546,
+        "real": 0.501
       },
       {
         "rango": "60%-70%",
-        "n": 25,
-        "predicho": 0.609,
-        "real": 0.68
+        "n": 110,
+        "predicho": 0.619,
+        "real": 0.682
       }
     ]
   }

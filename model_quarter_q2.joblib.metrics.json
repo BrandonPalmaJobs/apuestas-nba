@@ -26,23 +26,23 @@
     }
   ],
   "over_under": {
-    "brier": 0.2483,
+    "brier": 0.2479,
     "brier_moneda": 0.25,
-    "acierto_over_under": 0.5609,
-    "acierto_si_confianza_60": 0.55,
-    "pct_jugadas_confianza_60": 0.0738,
+    "acierto_over_under": 0.5535,
+    "acierto_si_confianza_60": null,
+    "pct_jugadas_confianza_60": 0.0,
     "calibracion": [
       {
         "rango": "40%-50%",
-        "n": 104,
-        "predicho": 0.44,
-        "real": 0.423
+        "n": 173,
+        "predicho": 0.473,
+        "real": 0.462
       },
       {
         "rango": "50%-60%",
-        "n": 147,
-        "predicho": 0.57,
-        "real": 0.551
+        "n": 98,
+        "predicho": 0.519,
+        "real": 0.582
       }
     ]
   },
