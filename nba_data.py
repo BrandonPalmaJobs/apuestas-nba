@@ -143,6 +143,24 @@ def _write_shards(shards):
         os.replace(tmp, _shard_path(i, _write_dir()))
 
 
+# Limite GLOBAL de peticiones a ESPN, compartido entre hilos (los agentes de
+# datos descargan en paralelo): como maximo una peticion cada
+# GLOBAL_MIN_GAP segundos en total, para que el paralelismo no dispare el
+# bloqueo de ESPN.
+GLOBAL_MIN_GAP = 0.15
+_rate_lock = _threading.Lock()
+_next_slot = [0.0]
+
+
+def _wait_global_slot():
+    with _rate_lock:
+        now = time.time()
+        slot = max(now, _next_slot[0])
+        _next_slot[0] = slot + GLOBAL_MIN_GAP
+    if slot > now:
+        time.sleep(slot - now)
+
+
 def get_json(url, params=None, retries=3, timeout=25, min_interval=0.3):
     """GET con reintentos - mismo patron que apuestas_mlb/mlb_first_inning_report.py:
     con muchas llamadas seguidas, un solo timeout no debe tumbar toda una
@@ -157,6 +175,7 @@ def get_json(url, params=None, retries=3, timeout=25, min_interval=0.3):
     last_err = None
     for attempt in range(retries):
         try:
+            _wait_global_slot()
             r = requests.get(url, headers=HEADERS, params=params, timeout=timeout)
             if r.status_code in (403, 429):
                 raise requests.exceptions.HTTPError(

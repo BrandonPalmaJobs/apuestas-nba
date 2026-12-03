@@ -45,6 +45,7 @@ import nba_props_track as pt
 import props_config as pc
 import nba_quarters as nq
 import lines_track as lt
+import data_agents as da
 import nba_report as r
 import nba_track as track
 
@@ -626,6 +627,7 @@ def render_slate_tab():
     recalc = st.session_state.pop("slate_recalc", False)
     if c2.button("Cargar juegos", type="primary", use_container_width=True) or recalc:
         n._INJURY_CACHE.update(at=0, league=None)  # reporte de lesionados al momento
+        _run_agents_ui(dia)
         bar = st.progress(0.0, text="Buscando juegos...")
         try:
             df = pp.predict_slate(bundles, game_date=dia, manual_out=_manual_out(),
@@ -668,6 +670,62 @@ def _save_house_lines(rows, msg):
     k = lt.log_lines(rows, path=os.path.join(APP_DIR, lt.LINES_PATH))
     ok, info = git_sync.commit_and_push([lt.LINES_PATH], msg, st.secrets, APP_DIR)
     st.toast(f"{k} linea(s) guardada(s)" + ("" if ok else " (no se pudo subir a GitHub)"))
+
+
+def _run_agents_ui(dia):
+    """Corre los agentes de datos EN PARALELO antes de predecir: dejan los
+    datos limpios en el cache y las predicciones corren despues mas rapido."""
+    with st.status("🛰️ Agentes de datos trabajando en paralelo...", expanded=False) as box:
+        def prog(name, rep_, frac):
+            icon = {"ok": "✅", "avisos": "⚠️", "parcial": "🟠", "error": "❌"}.get(rep_["estado"], "")
+            box.write(f"{icon} {name}: {rep_['registros']} registros, {rep_['limpiados']} limpiados "
+                      f"({rep_['segundos']}s)")
+        try:
+            _, reps = da.run_agents(dia, on_progress=prog)
+        except Exception as e:
+            box.update(label=f"Agentes: no se pudieron correr ({e})", state="error")
+            return {}
+        st.session_state["agents_report"] = {"dia": str(dia), "reports": reps}
+        malos = [k for k, v in reps.items() if v["estado"] in ("error", "parcial")]
+        total = max((v.get("total_segundos", 0) for v in reps.values()), default=0)
+        box.update(label=(f"🛰️ Agentes listos en {total:.0f}s" + (f" · revisar: {', '.join(malos)}" if malos else "")),
+                   state="error" if malos else "complete")
+    return reps
+
+
+def render_agents_tab():
+    st.header("🛰️ Fuentes de datos (agentes)")
+    st.caption("Un agente por fuente trabajando en paralelo. Cada uno descarga, limpia y valida su fuente "
+               "antes de que el modelo la use. Corren solos al tocar 'Cargar juegos'.")
+    dia = st.date_input("Dia", value=date.today(), key="agents_day")
+    if st.button("Correr agentes ahora", type="primary"):
+        _run_agents_ui(dia)
+    data = st.session_state.get("agents_report")
+    if not data:
+        st.info("Todavia no corren los agentes en esta sesion.")
+        return
+    reps = data["reports"]
+    st.caption(f"Ultima corrida: juegos del {data['dia']}")
+    st.dataframe(da.reports_table(reps), hide_index=True, use_container_width=True)
+    for name in da.AGENTS:
+        rep_ = reps.get(name)
+        if not rep_:
+            continue
+        with st.expander(f"{name} — {rep_['fuente']}"):
+            if name == "noticias" and rep_.get("noticias"):
+                for a in rep_["noticias"][:40]:
+                    flags = " ".join(f"`{f}`" for f in a["alertas"])
+                    st.markdown(f"**{a['equipo']}** · {a['titular']} {flags}  \n"
+                                f"<small>{a['publicado'][:16].replace('T', ' ')} · [ver nota]({a['link']})</small>",
+                                unsafe_allow_html=True)
+            elif rep_.get("detalle"):
+                st.write(rep_["detalle"])
+            for a in rep_["avisos"][:30]:
+                st.caption(f"⚠️ {a}")
+            for e in rep_["errores"][:30]:
+                st.caption(f"❌ {e}")
+            if not rep_["avisos"] and not rep_["errores"]:
+                st.caption("Sin problemas.")
 
 
 def _manual_out():
@@ -936,6 +994,7 @@ def render_quarters_tab():
     q_recalc = st.session_state.pop("q_recalc", False)
     if c2.button("Cargar juegos", type="primary", use_container_width=True, key="q_load") or q_recalc:
         n._INJURY_CACHE.update(at=0, league=None)
+        _run_agents_ui(dia)
         games = n.games_on_date(dia)
         results = []
         bar = st.progress(0.0, text="Calculando...")
@@ -1677,6 +1736,7 @@ def main():
         "📋 Reporte del juego",
         "📅 Props de hoy (todos)",
         "⏱️ Totales 1Q / 2Q",
+        "🛰️ Fuentes de datos",
         "🏀 Props de jugador",
         "📈 Evaluar predicciones",
         "🔁 Reentrenar modelos",
@@ -1686,6 +1746,8 @@ def main():
 
     if section == "📋 Reporte del juego":
         render_reporte_tab()
+    elif section == "🛰️ Fuentes de datos":
+        render_agents_tab()
     elif section == "⏱️ Totales 1Q / 2Q":
         render_quarters_tab()
     elif section == "📅 Props de hoy (todos)":
