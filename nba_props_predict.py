@@ -397,7 +397,9 @@ def predict_slate(bundles, season=None, game_date=None, window=WINDOW, min_minut
 # Props que se consideran para picks (los de linea chica - robos, bloqueos,
 # perdidas - dependen de 1 jugada y son demasiado volatiles para "seguros").
 # P+R y R+A tambien quedan fuera: en el backtest fueron los menos confiables.
-PICK_PROPS = ["points", "rebounds", "assists", "threes", "pra", "pa"]
+# Solo estadisticas sencillas (decision del usuario: nada de combinados
+# tipo PRA o P+A): puntos, rebotes y asistencias, cada una por separado.
+PICK_PROPS = ["points", "rebounds", "assists"]
 # Linea minima para que el pick valga la pena (un "over 2.5 puntos" es casi
 # seguro pero ninguna casa lo paga).
 PICK_MIN_LINE = {"points": 9.5, "rebounds": 3.5, "assists": 2.5, "threes": 1.5,
@@ -460,10 +462,11 @@ def _pick_for_prop(pred, values, curve, min_line, avg=None):
     return best
 
 
-def recommend_picks(df, bundles, per_team=3):
-    """Los `per_team` picks mas solidos de cada equipo (maximo uno por
-    jugador), a partir de la tabla de predict_slate. Solo jugadores con
-    minutos altos y estables, sin reporte de lesion propio."""
+def recommend_picks(df, bundles, per_stat=2):
+    """Por cada juego y cada estadistica (puntos, rebotes, asistencias), los
+    `per_stat` jugadores con mas probabilidad de romper su linea (de ambos
+    equipos). Solo jugadores con minutos altos y estables y sin reporte de
+    lesion propio. Un jugador puede salir en mas de una categoria."""
     import statistics as stx
     picks = []
     for _, row in df.iterrows():
@@ -475,29 +478,27 @@ def recommend_picks(df, bundles, per_team=3):
             continue
         if stx.pstdev(mins) / stx.mean(mins) > PICK_MAX_MIN_CV:
             continue
-        best = None
         for k in PICK_PROPS:
             if k not in bundles or f"pred_{k}" not in row:
                 continue
             cand = _pick_for_prop(row[f"pred_{k}"], row.get(f"recent_{k}") or [],
                                   bundles[k].get("sigma_curve"), PICK_MIN_LINE[k], avg=row.get(f"avg_{k}"))
-            if cand and (best is None or cand["score"] > best["score"]):
-                best = {**cand, "prop": k}
-        if best:
+            if not cand:
+                continue
             picks.append({
                 "player_id": row["player_id"], "player": row["player"], "team": row["team"],
                 "team_abbr": row["team_abbr"], "team_espn_id": row["team_espn_id"],
                 "opponent": row["opponent"], "opp_abbr": row["opp_abbr"], "event_id": row["event_id"],
-                "game_date": row["game_date"], "min": row["min"], "prop": best["prop"],
-                "side": best["side"], "line": best["line"], "pred": row[f"pred_{best['prop']}"],
-                "avg": row.get(f"avg_{best['prop']}"), "p_model": best["p_model"],
-                "hits": best["hits"], "n": best["n"], "score": best["score"],
+                "game_date": row["game_date"], "min": row["min"], "prop": k,
+                "side": cand["side"], "line": cand["line"], "pred": row[f"pred_{k}"],
+                "avg": row.get(f"avg_{k}"), "p_model": cand["p_model"],
+                "hits": cand["hits"], "n": cand["n"], "score": cand["score"],
                 "companeros_fuera": row.get("companeros_fuera") or "",
             })
     if not picks:
         return pd.DataFrame()
     out = pd.DataFrame(picks).sort_values("score", ascending=False)
-    return out.groupby("team_abbr", sort=False).head(per_team).reset_index(drop=True)
+    return out.groupby(["event_id", "prop"], sort=False).head(per_stat).reset_index(drop=True)
 
 
 # ---------------------------------------------------------------------------

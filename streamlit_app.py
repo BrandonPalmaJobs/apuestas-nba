@@ -692,33 +692,35 @@ def _render_recommended_picks(df, bundles, run):
         st.info("Vuelve a tocar 'Cargar juegos' para calcular los picks recomendados.")
         return
     c1, c2 = st.columns([2, 1])
-    per_team = c1.radio("Picks por equipo", [2, 3], index=1, horizontal=True, key="picks_per_team")
+    per_stat = c1.radio("Jugadores por categoria", [1, 2], index=1, horizontal=True, key="picks_per_stat")
     momio = c2.number_input("Momio", value=-110, step=5, key="picks_momio",
                             help="Las lineas seguras suelen pagar menos (ej. -150). Pon el que te de tu casa.")
-    picks = pp.recommend_picks(df, bundles, per_team=per_team)
+    picks = pp.recommend_picks(df, bundles, per_stat=per_stat)
     st.caption(
-        f"Solo jugadores con {pp.PICK_MIN_MINUTES}+ minutos estables y sin reporte de lesion propio. Cada pick "
-        f"pasa DOS pruebas: el modelo lo ve muy por encima de la linea y la rompio en {pp.PICK_MIN_HIT:.0%}+ "
-        f"de sus juegos recientes. Solo overs. En juegos pasados, picks asi acertaron ~74%. La linea es la MAS "
-        f"ALTA que cumple las dos: si la de tu casa es mas baja, mejor todavia. 'Prob. realista' = probabilidad "
-        f"ya calibrada con resultados reales.")
+        f"Por cada partido: quien tiene mas probabilidad de romper su linea en PUNTOS, en REBOTES y en "
+        f"ASISTENCIAS (sin combinados). Solo jugadores con {pp.PICK_MIN_MINUTES}+ minutos estables y sin lesion "
+        f"propia; cada uno la rompio en {pp.PICK_MIN_HIT:.0%}+ de sus juegos recientes y el modelo lo ve por "
+        f"encima. La linea es la MAS ALTA que pasa las pruebas: si la de tu casa es mas baja, mejor todavia.")
     if picks.empty:
-        st.info("Ningun jugador pasa las dos pruebas hoy. Es preferible no forzar picks.")
+        st.info("Ningun jugador pasa las pruebas hoy. Es preferible no forzar picks.")
         return
 
+    iconos = {"points": "🏀 Puntos", "rebounds": "💪 Rebotes", "assists": "🎯 Asistencias"}
     for event_id in picks["event_id"].unique():
         g = picks[picks["event_id"] == event_id]
-        teams = list(dict.fromkeys(g["team_abbr"]))
-        st.subheader(" vs ".join(teams) if len(teams) > 1 else f"{teams[0]} vs {g.iloc[0]['opp_abbr']}")
-        for team in teams:
-            st.markdown(f"**{g[g['team_abbr'] == team].iloc[0]['team']}**")
-            for i, p in g[g["team_abbr"] == team].iterrows():
+        r0 = g.iloc[0]
+        st.subheader(f"{r0['team_abbr']} vs {r0['opp_abbr']}")
+        for k in pp.PICK_PROPS:
+            gk = g[g["prop"] == k]
+            if gk.empty:
+                continue
+            st.markdown(f"**{iconos[k]}**")
+            for _, p in gk.iterrows():
                 label = pc.LABELS[p["prop"]]
-                lado = "Mas de" if p["side"] == "OVER" else "Menos de"
                 col1, col2 = st.columns([4, 1])
                 col1.markdown(
-                    f"⭐ **{p['player']}** — {lado} **{p['line']:.1f} {label.lower()}**  \n"
-                    f"Prob. realista {p['p_model']:.0%} · la rompio **{p['hits']} de {p['n']}** · "
+                    f"⭐ **{p['player']}** ({p['team_abbr']}) — Mas de **{p['line']:.1f}**  \n"
+                    f"La rompio **{p['hits']} de {p['n']}** · prob. realista {p['p_model']:.0%} · "
                     f"prediccion {p['pred']:.1f} (promedio {p['avg']:.1f}) · {p['min']:.0f} min"
                     + (f"  \n🚑 Fuera en su equipo: {p['companeros_fuera']}" if p["companeros_fuera"] else ""))
                 if col2.button("Aposte", key=f"pick_bet_{run}_{p['player_id']}_{p['prop']}",
@@ -734,7 +736,7 @@ def _render_recommended_picks(df, bundles, run):
                     }, log_path=os.path.join(APP_DIR, pt.BETS_PATH))
                     ok, msg = git_sync.commit_and_push([pt.BETS_PATH], f"Pick registrado: {p['player']}",
                                                        st.secrets, APP_DIR)
-                    st.toast(f"Registrado: {p['player']} {lado.lower()} {p['line']} {label.lower()}"
+                    st.toast(f"Registrado: {p['player']} mas de {p['line']} {label.lower()}"
                              + ("" if ok else " (no se pudo guardar en GitHub)"))
         st.divider()
 
