@@ -133,20 +133,39 @@ def prob_over(pred, line, sigma_curve, raw=False):
     p = float(1 - norm.cdf((over_threshold(line) - pred) / sigma))
     cal = sigma_curve.get("calib")
     if cal and not raw:
-        p = float(np.interp(p, cal["x"], cal["y"]))
+        p = apply_calibration(p, cal)
     return min(max(p, 0.01), 0.99)
 
 
+def _logit(p):
+    p = np.clip(np.asarray(p, float), 1e-4, 1 - 1e-4)
+    return np.log(p / (1 - p))
+
+
 def fit_calibration(p_raw, actual):
-    """Calibracion isotonica: mapea la probabilidad 'cruda' a la frecuencia
-    real de over observada (monotona). None si hay muy pocos datos."""
-    from sklearn.isotonic import IsotonicRegression
+    """Calibracion SUAVE (Platt): p_cal = sigmoide(a * logit(p) + b). Antes
+    era isotonica, que se aplanaba arriba (sin datos de probabilidades
+    altas todo quedaba en ~60% y al bajar la linea la probabilidad no se
+    movia). Platt siempre sube cuando el over es mas facil, y corrige el
+    exceso de confianza del modelo (a < 1). None si hay pocos datos."""
+    from sklearn.linear_model import LogisticRegression
     p_raw, actual = np.asarray(p_raw, float), np.asarray(actual, float)
-    if len(p_raw) < 200:
+    if len(p_raw) < 200 or len(set(actual)) < 2:
         return None
-    iso = IsotonicRegression(y_min=0.01, y_max=0.99, out_of_bounds="clip").fit(p_raw, actual)
-    xs = np.linspace(0.01, 0.99, 50)
-    return {"x": [float(x) for x in xs], "y": [float(y) for y in iso.predict(xs)]}
+    lr = LogisticRegression(C=1.0).fit(_logit(p_raw).reshape(-1, 1), actual.astype(int))
+    a, b = float(lr.coef_[0][0]), float(lr.intercept_[0])
+    if a <= 0:  # sin relacion monotona: mejor no calibrar
+        return None
+    return {"type": "platt", "a": a, "b": b}
+
+
+def apply_calibration(p, cal):
+    if not cal:
+        return p
+    if cal.get("type") == "platt":
+        z = cal["a"] * float(_logit(p)) + cal["b"]
+        return float(1 / (1 + np.exp(-z)))
+    return float(np.interp(p, cal["x"], cal["y"]))  # modelos viejos (isotonica)
 
 
 def calibration_table(p, actual, bins=(0, .3, .4, .5, .6, .7, 1.01)):
