@@ -764,6 +764,13 @@ def _render_pick_card(p, bundles, momio, run, origen="recomendado"):
         f"La rompio **{p['hits']} de {p['n']}** · prob. realista {p['p_model']:.0%} · "
         f"prediccion {p['pred']:.1f} (promedio {p['avg']:.1f}) · {p['min']:.0f} min"
         + (f"  \n🚑 Fuera en su equipo: {p['companeros_fuera']}" if p["companeros_fuera"] else ""))
+    # Historial contra el rival de hoy (agente "rivales"), solo informativo
+    h2h = (((st.session_state.get("agents_report") or {}).get("reports") or {}).get("rivales") or {}) \
+        .get("jugadores", {}).get(str(p["player_id"]))
+    if h2h and h2h.get(p["prop"]) is not None:
+        col1.caption(f"🆚 Contra este rival: {h2h[p['prop']]} {label.lower()} en {h2h['n']} juego(s) "
+                     f"(su promedio reciente: {h2h.get('base_' + p['prop'])})"
+                     + (" · poca muestra" if h2h["n"] < 3 else ""))
     key = f"{run}_{origen}_{p['event_id']}_{p['player_id']}_{p['prop']}"
     e1, e2 = col1.columns([1, 2])
     my_line = e1.number_input("Probar otra linea", value=float(p["line"]), step=1.0, min_value=0.5,

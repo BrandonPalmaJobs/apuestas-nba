@@ -1,6 +1,7 @@
 """
 Agentes de datos: UNO POR FUENTE, trabajando EN PARALELO.
 
+Ademas: "noticias" (alertas del dia) y "rivales" (historial contra el rival).
 Cada agente descarga su fuente, la LIMPIA y VALIDA (duplicados, juegos
 incompletos, valores imposibles, datos viejos) y entrega un reporte de
 estado. Despues el modelo usa los datos ya limpios (quedan en el cache, asi
@@ -259,16 +260,171 @@ def agent_schedule(games, season):
     return rep
 
 
+# ---------------------------------------------------------------------------
+# 6. Noticias
+# ---------------------------------------------------------------------------
+
+NEWS_MAX_HOURS = 36
+# palabra clave (en ingles, como publica ESPN) -> alerta
+NEWS_FLAGS = [
+    (("ruled out", " out ", "will miss", "sidelined", "out for"), "fuera"),
+    (("questionable", "doubtful", "game-time", "probable"), "en duda"),
+    (("minutes restriction", "minutes limit", "limited minutes"), "minutos limitados"),
+    (("rest", "load management", "day off"), "descanso"),
+    (("starting", "will start", "start in place", "lineup"), "titular/alineacion"),
+    (("return", "back from", "cleared", "available"), "regresa"),
+    (("trade", "traded", "acquire", "waive", "sign"), "movimiento de roster"),
+    (("suspend",), "suspendido"),
+]
+
+
+def _news_flags(text):
+    t = f" {text.lower()} "
+    return [flag for words, flag in NEWS_FLAGS if any(w in t for w in words)]
+
+
+def agent_news(games, season):
+    """Noticias del dia de los equipos que juegan (ESPN). Marca las que hablan
+    de bajas, dudas, descanso, restriccion de minutos, titulares, regresos,
+    traspasos o suspensiones. Limpia duplicados y noticias viejas."""
+    rep = _report("noticias", "ESPN noticias (liga y equipos)")
+    teams = _teams_of(games)
+    abbr = {tid: t["abbreviation"] for tid, t in teams.items()}
+    articles, seen = [], set()
+    urls = [f"{n.ESPN_BASE}/news"] + [f"{n.ESPN_BASE}/news?team={tid}" for tid in teams]
+    for url in urls:
+        try:
+            data = n.get_json(url, params={"limit": 50})
+        except Exception as e:
+            rep["errores"].append(f"{url.split('/')[-1]}: {str(e)[:60]}")
+            continue
+        for a in data.get("articles", []):
+            aid = str(a.get("id") or a.get("headline"))
+            if aid in seen:
+                rep["limpiados"] += 1
+                continue
+            seen.add(aid)
+            articles.append(a)
+    now = datetime.now().astimezone()
+    out = []
+    for a in articles:
+        pub = a.get("published") or a.get("lastModified") or ""
+        try:
+            age_h = (now - datetime.fromisoformat(pub.replace("Z", "+00:00"))).total_seconds() / 3600
+        except Exception:
+            age_h = None
+        if age_h is not None and age_h > NEWS_MAX_HOURS:
+            rep["limpiados"] += 1  # vieja
+            continue
+        team_ids = {str(c.get("teamId") or (c.get("team") or {}).get("id")) for c in a.get("categories", [])
+                    if c.get("type") == "team"}
+        hit = [abbr[t] for t in team_ids if t in abbr]
+        if not hit:
+            continue
+        text = f"{a.get('headline', '')} {a.get('description', '')}"
+        out.append({"equipo": "/".join(sorted(hit)), "titular": a.get("headline", ""),
+                    "alertas": _news_flags(text), "publicado": pub,
+                    "link": ((a.get("links") or {}).get("web") or {}).get("href", "")})
+    out.sort(key=lambda x: (not x["alertas"], x["publicado"]), reverse=False)
+    rep["noticias"] = out
+    rep["registros"] = len(out)
+    importantes = [x for x in out if x["alertas"]]
+    rep["detalle"] = {"noticias de hoy": len(out), "con alerta": len(importantes)}
+    for x in importantes[:15]:
+        rep["avisos"].append(f"{x['equipo']}: {x['titular']} ({', '.join(x['alertas'])})")
+    return rep
+
+
+# ---------------------------------------------------------------------------
+# 7. Rivales (historial contra el equipo de hoy)
+# ---------------------------------------------------------------------------
+
+H2H_STATS = ("points", "rebounds", "assists")
+
+
+def _player_lines(event_id, team_id):
+    out = {}
+    try:
+        roster = n.espn_game_roster(event_id, team_id)
+    except Exception:
+        return out
+    for e in roster or []:
+        if e.get("did_not_play"):
+            continue
+        try:
+            st_ = n.espn_player_game_stats(event_id, team_id, e["player_id"])
+        except Exception:
+            continue
+        if st_ and st_.get("minutes"):
+            out[str(e["player_id"])] = {"name": e.get("name"), **{k: st_.get(k) for k in H2H_STATS}}
+    return out
+
+
+def agent_rivals(games, season):
+    """Como le ha ido a cada jugador CONTRA el rival de hoy (esta temporada y
+    la anterior) comparado con su promedio reciente. Solo informativo: con
+    2-4 juegos por temporada es poca muestra, se muestra con su numero de
+    juegos para que se tome con cuidado."""
+    rep = _report("rivales", "ESPN: juegos previos contra el rival de hoy")
+    players = {}
+    for g in games:
+        for tid, oid in ((g["home_espn_id"], g["away_espn_id"]), (g["away_espn_id"], g["home_espn_id"])):
+            team = n.team_by_espn_id(tid)
+            if not team:
+                continue
+            h2h_games = []
+            for s_ in (season - 1, season):
+                try:
+                    played = n.espn_played_games(team["espn_id"], season=s_)
+                except Exception as e:
+                    rep["errores"].append(f"{team['abbreviation']} {s_}: {str(e)[:60]}")
+                    continue
+                h2h_games += [x for x in played if str(x.get("opponent_espn_id")) == str(oid)]
+            try:
+                base_games = n.espn_recent_games(team["espn_id"], season=season, last_n=RECENT_GAMES)
+            except Exception:
+                base_games = []
+            base = {}
+            for x in base_games:
+                for pid, line in _player_lines(x["id"], team["espn_id"]).items():
+                    base.setdefault(pid, []).append(line)
+            vs = {}
+            for x in h2h_games:
+                for pid, line in _player_lines(x["id"], team["espn_id"]).items():
+                    vs.setdefault(pid, []).append(line)
+            for pid, lines in vs.items():
+                if pid not in base:  # ya no esta en el equipo / no juega
+                    continue
+                info = {"name": lines[0]["name"], "team": team["abbreviation"], "n": len(lines)}
+                for k in H2H_STATS:
+                    vals = [l[k] for l in lines if l.get(k) is not None]
+                    bvals = [l[k] for l in base[pid] if l.get(k) is not None]
+                    info[k] = round(statistics.mean(vals), 1) if vals else None
+                    info[f"base_{k}"] = round(statistics.mean(bvals), 1) if bvals else None
+                players[pid] = info
+                rep["registros"] += 1
+    rep["jugadores"] = players
+    # Detalle: los cambios mas grandes en puntos con 2+ juegos
+    top = sorted((p for p in players.values() if p["n"] >= 2 and p["points"] is not None
+                  and p["base_points"] is not None),
+                 key=lambda p: abs(p["points"] - p["base_points"]), reverse=True)[:10]
+    rep["detalle"] = {f"{p['name']} ({p['team']})": f"{p['points']} pts vs este rival en {p['n']} juegos "
+                                                     f"(su promedio {p['base_points']})" for p in top}
+    return rep
+
+
 AGENTS = {
     "estadisticas": agent_stats,
     "lesiones": agent_injuries,
     "momios": agent_odds,
     "localia": agent_venue,
     "calendario": agent_schedule,
+    "noticias": agent_news,
+    "rivales": agent_rivals,
 }
 
 
-def run_agents(game_date=None, season=None, on_progress=None, max_workers=5):
+def run_agents(game_date=None, season=None, on_progress=None, max_workers=7):
     """Corre los 5 agentes EN PARALELO para los juegos de `game_date`.
     Regresa (juegos, {agente: reporte}). Al final guarda el cache una vez."""
     season = season or n.current_nba_season()
