@@ -289,7 +289,7 @@ def render_nba_report(team_a, team_b, team_home, team_away, matchup, rep_a, rep_
     bundle_total = load_bundle(os.path.join(APP_DIR, "model_nba_total.joblib"))
     bundle_margin = load_bundle(os.path.join(APP_DIR, "model_nba_margin.joblib"))
     bundle_win = load_bundle(os.path.join(APP_DIR, "model_nba_win.joblib"))
-    if not (bundle_total and bundle_margin and bundle_win):
+    if not (bundle_total and bundle_margin):
         st.warning("Todavia no hay modelos entrenados de equipo - ve a 'Reentrenar modelos'.")
         return
     if not ml_row:
@@ -303,7 +303,9 @@ def render_nba_report(team_a, team_b, team_home, team_away, matchup, rep_a, rep_
 
     pred_total = _predict(bundle_total, ml_row)
     pred_margin = _predict(bundle_margin, ml_row)
-    prob_home_win = _predict(bundle_win, ml_row)
+    # Money line calculado DESDE el margen predicho (antes era un modelo
+    # aparte que a veces contradecia al spread: DEN +3.8 pero "PHI 62.5%").
+    prob_home_win = r.win_prob_from_margin(pred_margin, bundle_margin)
 
     c1, c2, c3 = st.columns(3)
     c1.metric(f"Puntos totales ({bundle_total['model_name']})", num(pred_total))
@@ -311,8 +313,17 @@ def render_nba_report(team_a, team_b, team_home, team_away, matchup, rep_a, rep_
               f"({bundle_margin['model_name']})", f"{pred_margin:+.1f}")
     favorito_ml = team_home if prob_home_win >= 0.5 else team_away
     prob_fav = prob_home_win if prob_home_win >= 0.5 else 1 - prob_home_win
-    c3.metric(f"Money line ({bundle_win['model_name']})", f"{favorito_ml['abbreviation']} {prob_fav*100:.1f}%",
-              help=f"Probabilidad de que gane el local ({team_home['full_name']}): {prob_home_win*100:.1f}%")
+    c3.metric("Probabilidad de ganar", f"{favorito_ml['abbreviation']} {prob_fav*100:.1f}%",
+              help=f"Sale del margen predicho y del error tipico del modelo, asi siempre coincide con el "
+                   f"spread. Probabilidad de que gane el local ({team_home['full_name']}): {prob_home_win*100:.1f}%")
+
+    # Aviso si la formula simple (Fase 1) y el modelo no coinciden en el favorito
+    if proj_a and proj_b:
+        fav_formula = team_a if proj_a["projected_points"] > proj_b["projected_points"] else team_b
+        if fav_formula["espn_id"] != favorito_ml["espn_id"]:
+            st.info(f"La formula simple (arriba) ve favorito a {fav_formula['full_name']}, pero el modelo entrenado "
+                    f"ve a {favorito_ml['full_name']}. Toma como referencia el MODELO: es el que se prueba contra "
+                    f"juegos reales cada noche; la formula es solo un calculo de apoyo.")
 
     if matchup and st.session_state.get("nba_log_this", True):
         track.log_prediction({
@@ -322,7 +333,7 @@ def render_nba_report(team_a, team_b, team_home, team_away, matchup, rep_a, rep_
             "home_espn_id": team_home["espn_id"], "away_espn_id": team_away["espn_id"],
             "pred_total": pred_total, "model_total": bundle_total["model_name"], "baseline_total": None,
             "pred_margin": pred_margin, "model_margin": bundle_margin["model_name"], "baseline_margin": None,
-            "pred_prob_home_win": prob_home_win, "model_win": bundle_win["model_name"],
+            "pred_prob_home_win": prob_home_win, "model_win": "desde margen (" + bundle_margin["model_name"] + ")",
             "actual_home_points": None, "actual_away_points": None, "actual_total": None,
             "actual_margin": None, "actual_home_win": None, "evaluated": False,
         })
@@ -834,11 +845,45 @@ def _render_slate_table(df, bundles, run):
 # Totales del 1er y 2do cuarto
 # ---------------------------------------------------------------------------
 
+def _render_quarter_verdict():
+    """El aviso de la seccion ya no es opinion: depende de las lineas REALES
+    de la casa guardadas y liquidadas. Se liquidan solas al abrir la seccion."""
+    lpath = os.path.join(APP_DIR, lt.LINES_PATH)
+    if not os.path.exists(lpath):
+        df = None
+    else:
+        if not st.session_state.get("q_settled"):
+            st.session_state["q_settled"] = True
+            try:
+                before = pd.read_csv(lpath, dtype=str)["evaluated"].astype(str).str.lower().eq("true").sum()
+                df = lt.settle(lpath)
+                if df is not None and df["evaluated"].astype(str).str.lower().eq("true").sum() > before:
+                    git_sync.commit_and_push([lt.LINES_PATH], "Liquida lineas de la casa", st.secrets, APP_DIR)
+            except Exception:
+                pass
+        df = pd.read_csv(lpath, dtype=str)
+    estado, n_, acc = lt.quarter_status(df)
+    meta = lt.VERDICT_MIN_LINES
+    if estado == "comprobado":
+        st.success(f"✅ **Comprobado:** contra {n_} lineas REALES de tu casa, el modelo acerto {acc:.0%} "
+                   f"(se necesita 52.4% para ganar con -110).")
+    elif estado == "sin_ventaja":
+        st.error(f"❌ **Sin ventaja:** contra {n_} lineas reales de tu casa acerto solo {acc:.0%}. "
+                 f"No conviene apostar en base a esta seccion.")
+    elif estado == "limite":
+        st.warning(f"⚖️ **En el limite:** {acc:.0%} de acierto en {n_} lineas reales. Gana poco o nada despues "
+                   f"del margen de la casa.")
+    else:
+        avance = f" Van {n_}, con {acc:.0%} de acierto." if n_ else ""
+        st.warning(f"🧪 **En prueba hasta juntar {meta} lineas reales de tu casa liquidadas.**{avance} "
+                   f"Guarda las lineas de Playdoit con '💾' (aunque no apuestes): al llegar a {meta}, este aviso "
+                   f"cambia solo a ✅ Comprobado (56%+), ❌ Sin ventaja (menos de 52.4%) o ⚖️ En el limite.")
+        st.progress(min(n_ / meta, 1.0), text=f"{n_} / {meta} lineas reales")
+
+
 def render_quarters_tab():
     st.header("⏱️ Totales 1er y 2do cuarto")
-    st.warning("**En prueba:** en juegos pasados este modelo todavia NO muestra una ventaja comprobada contra "
-               "la linea de las casas (el cuarto es muy ruidoso, ~6.5 pts de error tipico). Usalo para analizar, "
-               "no como pick seguro. Registra tus apuestas para medir el acierto real.")
+    _render_quarter_verdict()
 
     bundles = {q: load_bundle(os.path.join(APP_DIR, f"model_quarter_{q}.joblib")) for q in nq.QUARTERS}
     bundles = {q: b for q, b in bundles.items() if b}

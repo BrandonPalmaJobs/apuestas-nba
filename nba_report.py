@@ -496,6 +496,18 @@ def ml_extra_features(rep_home, rep_away):
     return row
 
 
+DEFAULT_MARGIN_SIGMA = 14.5
+
+
+def win_prob_from_margin(margin, bundle_margin=None):
+    """Probabilidad de que gane el local a partir del margen predicho (curva
+    normal con el error tipico del modelo de margen). Asi el money line y el
+    spread siempre cuentan la misma historia."""
+    from scipy.stats import norm
+    sigma = (bundle_margin or {}).get("sigma") or DEFAULT_MARGIN_SIGMA
+    return float(norm.cdf(float(margin) / float(sigma)))
+
+
 def model_input(bundle, row):
     """DataFrame de una fila con las columnas que el modelo necesita (las de
     entrenamiento, mas la columna de la formula si el modelo es la formula)."""

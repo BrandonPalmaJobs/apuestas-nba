@@ -193,7 +193,18 @@ def train_regression(df, test_frac, model_out, label, naive_col, title):
     # viejo: nunca aprendia de la temporada actual).
     if not best_name.startswith("Baseline"):
         model_to_save = clone(model_to_save).fit(df[FEATURES], df[label])
-    joblib.dump({"model": model_to_save, "features": FEATURES, "model_name": best_name}, model_out)
+    # Que tanto se equivoca (desviacion del error en juegos no vistos): con
+    # esto el margen predicho se convierte en probabilidad de victoria, para
+    # que el money line NUNCA contradiga al margen (antes era otro modelo).
+    sigma = float(np.std(np.asarray(y_test) - np.asarray(pred_to_save)))
+    extra = {"sigma": sigma}
+    if label == LABEL_MARGIN and LABEL_WIN in test_df:
+        from scipy.stats import norm
+        p_win = norm.cdf(np.asarray(pred_to_save) / sigma)
+        brier = float(np.mean((p_win - test_df[LABEL_WIN].values) ** 2))
+        extra["brier_win_from_margin"] = brier
+        print(f"Probabilidad de victoria desde el margen (sigma {sigma:.1f}): Brier {brier:.4f}")
+    joblib.dump({"model": model_to_save, "features": FEATURES, "model_name": best_name, **extra}, model_out)
     print(f"Modelo guardado en {model_out}")
 
     print_feature_importance(model_to_save, X_test, y_test, FEATURES, scoring="neg_mean_absolute_error",

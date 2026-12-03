@@ -129,3 +129,33 @@ def summarize(df):
                                               f"{v['units'].sum():+.1f} u") if len(v) else "-",
         })
     return pd.DataFrame(rows)
+
+
+# Cuantas lineas reales (liquidadas) se necesitan para dar un veredicto, y
+# que acierto se considera ventaja (con momio -110 se necesita 52.4%).
+VERDICT_MIN_LINES = 100
+VERDICT_GOOD = 0.56
+VERDICT_BREAKEVEN = 0.524
+
+
+def quarter_status(df):
+    """Veredicto automatico de la seccion 1Q/2Q segun las lineas REALES de la
+    casa: 'prueba' (aun no hay suficientes), 'comprobado', 'sin_ventaja' o
+    'limite'. Regresa (estado, n, acierto)."""
+    if df is None or df.empty:
+        return "prueba", 0, None
+    d = df[df["market"].isin(["q_total", "q_team"]) & (df["evaluated"].astype(str).str.lower() == "true")
+           & df["result"].isin(["OVER", "UNDER"])].copy()
+    if d.empty:
+        return "prueba", 0, None
+    p = d["p_over"].astype(float)
+    pick = np.where(p >= 0.5, "OVER", "UNDER")
+    acc = float((pick == d["result"]).mean())
+    n_ = len(d)
+    if n_ < VERDICT_MIN_LINES:
+        return "prueba", n_, acc
+    if acc >= VERDICT_GOOD:
+        return "comprobado", n_, acc
+    if acc < VERDICT_BREAKEVEN:
+        return "sin_ventaja", n_, acc
+    return "limite", n_, acc

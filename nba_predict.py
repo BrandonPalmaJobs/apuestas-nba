@@ -126,7 +126,8 @@ def main():
 
     pred_total = predict_with_bundle(bundle_total, row)
     pred_margin = predict_with_bundle(bundle_margin, row)
-    prob_home_win = predict_with_bundle(bundle_win, row)
+    # Money line desde el margen predicho: nunca contradice al spread.
+    prob_home_win = r.win_prob_from_margin(pred_margin, bundle_margin)
 
     print("=" * 60)
     print("PREDICCIONES (modelo entrenado vs. formula Fase 1)")
@@ -149,7 +150,7 @@ def main():
             "pred_total": pred_total, "model_total": bundle_total["model_name"], "baseline_total": baseline_total,
             "pred_margin": pred_margin, "model_margin": bundle_margin["model_name"],
             "baseline_margin": baseline_margin,
-            "pred_prob_home_win": prob_home_win, "model_win": bundle_win["model_name"],
+            "pred_prob_home_win": prob_home_win, "model_win": "desde margen (" + bundle_margin["model_name"] + ")",
             "actual_home_points": None, "actual_away_points": None, "actual_total": None,
             "actual_margin": None, "actual_home_win": None, "evaluated": False,
         })
