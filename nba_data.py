@@ -741,6 +741,12 @@ def _core_team_injuries(espn_team_id):
     return out
 
 
+# Lesiones del reporte OFICIAL de la NBA / alineaciones confirmadas, por
+# espn_id de equipo. Lo llenan los agentes de datos; espn_team_injuries lo
+# usa como primera fuente.
+OFFICIAL_INJURIES = {}
+
+
 def espn_team_injuries(espn_team_id):
     """Lesionados ACTUALES de un equipo, juntando varias fuentes de ESPN (si
     una falla o viene vacia, se usan las demas):
@@ -759,6 +765,9 @@ def espn_team_injuries(espn_team_id):
                 found[key] = {**inj, "source": source}
 
     sources = [
+        # Reporte OFICIAL de la NBA (PDF) y alineaciones confirmadas de NBA.com,
+        # si algun agente ya los descargo (data_agents): salen antes que ESPN.
+        ("nba_oficial", lambda: list(OFFICIAL_INJURIES.get(str(espn_team_id), []))),
         ("liga", lambda: espn_league_injuries().get(str(espn_team_id), [])),
         ("equipo", lambda: _walk_injuries(get_json(f"{ESPN_BASE}/teams/{espn_team_id}/injuries"))),
         ("roster", lambda: _walk_injuries(get_json(f"{ESPN_BASE}/teams/{espn_team_id}/roster"))),

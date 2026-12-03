@@ -24,6 +24,7 @@ Uso:
 """
 
 import os
+import re
 import statistics
 import time
 import traceback
@@ -148,6 +149,7 @@ def agent_odds(games, season):
     import lines_track as lt
     rep = _report("momios", "lineas reales guardadas" + (" + The Odds API" if os.environ.get("ODDS_API_KEY")
                                                          else ""))
+    rep["detalle"] = {}
     path = os.path.join(APP_DIR, lt.LINES_PATH)
     if not os.path.exists(path):
         rep["avisos"].append("Aun no hay lineas reales guardadas")
@@ -164,11 +166,85 @@ def agent_odds(games, season):
             rep["avisos"].append(f"{int(bad.sum())} linea(s) con momio o linea invalida (se ignoran)")
         rep["registros"] = int((~bad).sum())
         hoy = {g["event_id"] for g in games}
-        rep["detalle"] = {"lineas de hoy": int(df["event_id"].isin(hoy).sum()),
-                          "liquidadas": int((df["evaluated"].astype(str).str.lower() == "true").sum())}
-    if not os.environ.get("ODDS_API_KEY"):
+        rep["detalle"].update({"lineas de hoy": int(df["event_id"].isin(hoy).sum()),
+                               "liquidadas": int((df["evaluated"].astype(str).str.lower() == "true").sum())})
+    key = os.environ.get("ODDS_API_KEY")
+    if not key:
         rep["avisos"].append("The Odds API sin clave: solo se usan las lineas que guardas a mano")
+        return rep
+    # Lineas del MERCADO (varias casas) para los juegos de hoy: consenso
+    # (mediana) de total, spread del local y probabilidad sin el margen de
+    # la casa. 1 consulta trae todos los juegos (cuesta 3 creditos).
+    try:
+        import requests
+        resp = requests.get("https://api.the-odds-api.com/v4/sports/basketball_nba/odds",
+                            params={"regions": "us", "markets": "h2h,spreads,totals", "oddsFormat": "american",
+                                    "apiKey": key}, timeout=20)
+        if resp.status_code != 200:
+            rep["errores"].append(f"The Odds API respondio {resp.status_code}: {resp.text[:80]}")
+            return rep
+        events = resp.json()
+        rep["detalle"]["consultas restantes del mes"] = resp.headers.get("x-requests-remaining")
+    except Exception as e:
+        rep["errores"].append(f"The Odds API: {str(e)[:80]}")
+        return rep
+    mercado = market_consensus(events, games)
+    rep["mercado"] = mercado
+    rep["registros"] += len(mercado)
+    for eid, m in mercado.items():
+        rep["detalle"][m["juego"]] = (f"total {m['total']}, spread local {m['spread_local']:+}, "
+                                      f"local gana {m['prob_local']:.0%} ({m['casas']} casas)")
     return rep
+
+
+def _team_by_name(name):
+    name = (name or "").lower()
+    for t in n.TEAMS:
+        nick = t["full_name"].lower().split()[-1]
+        if t["full_name"].lower() == name or name.endswith(nick):
+            return t
+    return None
+
+
+def market_consensus(events, games):
+    """Mediana de varias casas: total, spread del local y probabilidad de que
+    gane el local (sin el margen de la casa). {event_id_espn: {...}}"""
+    by_pair = {(str(g["home_espn_id"]), str(g["away_espn_id"])): g["event_id"] for g in games}
+    out = {}
+    for ev in events:
+        h, a = _team_by_name(ev.get("home_team")), _team_by_name(ev.get("away_team"))
+        if not h or not a:
+            continue
+        eid = by_pair.get((str(h["espn_id"]), str(a["espn_id"])))
+        if not eid:
+            continue
+        totals, spreads, probs = [], [], []
+        for bk in ev.get("bookmakers", []):
+            for mk in bk.get("markets", []):
+                oc = mk.get("outcomes", [])
+                if mk.get("key") == "totals":
+                    pts = [o.get("point") for o in oc if o.get("name") == "Over" and o.get("point") is not None]
+                    totals += pts
+                elif mk.get("key") == "spreads":
+                    spreads += [o["point"] for o in oc if _team_by_name(o.get("name")) is h and "point" in o]
+                elif mk.get("key") == "h2h" and len(oc) == 2:
+                    imp = {}
+                    for o in oc:
+                        pr = o.get("price")
+                        if pr is None:
+                            continue
+                        imp[o.get("name")] = 100 / (pr + 100) if pr > 0 else -pr / (-pr + 100)
+                    hn = next((k for k in imp if _team_by_name(k) is h), None)
+                    if hn and len(imp) == 2:
+                        probs.append(imp[hn] / sum(imp.values()))
+        if not (totals or spreads or probs):
+            continue
+        out[eid] = {"juego": f"{a['abbreviation']} @ {h['abbreviation']}",
+                    "total": statistics.median(totals) if totals else None,
+                    "spread_local": statistics.median(spreads) if spreads else 0,
+                    "prob_local": statistics.median(probs) if probs else 0.5,
+                    "casas": len(ev.get("bookmakers", []))}
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -413,6 +489,302 @@ def agent_rivals(games, season):
     return rep
 
 
+# ---------------------------------------------------------------------------
+# 8. Reporte OFICIAL de lesiones de la NBA (PDF)
+# ---------------------------------------------------------------------------
+
+import threading as _threading
+_OFFICIAL_LOCK = _threading.Lock()
+NBA_INJ_BASE = "https://ak-static.cms.nba.com/referee/injury/"
+OFFICIAL_STATUSES = ("Out", "Questionable", "Doubtful", "Probable", "Available")
+_INJ_ROW = re.compile(r"([A-Z][A-Za-z'\.\- ]+?), ([A-Z][A-Za-z'\.\- ]+?)\s+(" + "|".join(OFFICIAL_STATUSES)
+                      + r")\b\s*(.*)$")
+
+
+def _http_get(url, headers=None, timeout=20):
+    import requests
+    n._wait_global_slot()
+    return requests.get(url, headers={**n.HEADERS, **(headers or {})}, timeout=timeout)
+
+
+def official_report_urls(now_et, hours_back=8):
+    """Nombres posibles del PDF mas reciente (la NBA lo publica cada 15 min
+    o cada hora segun la temporada), del mas nuevo al mas viejo."""
+    from datetime import timedelta
+    t = now_et.replace(minute=(now_et.minute // 15) * 15, second=0, microsecond=0)
+    out = []
+    for _ in range(hours_back * 4):
+        h12 = t.hour % 12 or 12
+        ampm = "AM" if t.hour < 12 else "PM"
+        d = t.strftime("%Y-%m-%d")
+        out.append(f"{NBA_INJ_BASE}Injury-Report_{d}_{h12:02d}_{t.minute:02d}{ampm}.pdf")
+        if t.minute == 0:
+            out.append(f"{NBA_INJ_BASE}Injury-Report_{d}_{h12:02d}{ampm}.pdf")
+        t -= timedelta(minutes=15)
+    return out
+
+
+def parse_official_report(text):
+    """Texto del PDF -> {espn_id: [lesion]} (sin los 'Available')."""
+    by_team, current = {}, None
+    names = sorted(((t["full_name"], str(t["espn_id"])) for t in n.TEAMS), key=lambda x: -len(x[0]))
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        for full, tid in names:
+            if full in line:
+                current = tid
+                line = line.split(full, 1)[1].strip()
+                break
+        m = _INJ_ROW.search(line)
+        if not m or current is None:
+            continue
+        last, first, status, reason = m.groups()
+        if status == "Available":
+            continue
+        by_team.setdefault(current, []).append({
+            "name": f"{first.strip()} {last.strip()}", "status": status, "detail": reason.strip()[:80],
+            "return_date": "", "athlete_id": ""})
+    return by_team
+
+
+def agent_official_injuries(games, season):
+    rep = _report("lesiones_oficial", "NBA: reporte oficial de lesiones (PDF)")
+    try:
+        import io
+        import pdfplumber
+    except Exception as e:
+        rep["errores"].append(f"falta pdfplumber: {e}")
+        return rep
+    now_et = datetime.now(r.ZoneInfo("America/New_York"))
+    pdf_bytes, url_ok = None, None
+    for url in official_report_urls(now_et):
+        try:
+            resp = _http_get(url, timeout=15)
+        except Exception:
+            continue
+        if resp.status_code == 200 and resp.content[:4] == b"%PDF":
+            pdf_bytes, url_ok = resp.content, url
+            break
+        if resp.status_code == 403:
+            rep["errores"].append("NBA bloqueo la descarga del reporte (403)")
+            return rep
+    if not pdf_bytes:
+        rep["errores"].append("no se encontro el reporte oficial de las ultimas 8 horas")
+        return rep
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+        text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+    by_team = parse_official_report(text)
+    hoy = set(_teams_of(games))
+    with _OFFICIAL_LOCK:  # el agente de alineaciones escribe en la misma lista
+        for tid in list(n.OFFICIAL_INJURIES):
+            n.OFFICIAL_INJURIES[tid] = [i for i in n.OFFICIAL_INJURIES[tid] if "alineacion" in i.get("detail", "")]
+        for tid, injs in by_team.items():
+            cur = n.OFFICIAL_INJURIES.setdefault(tid, [])
+            known = {i["name"].lower() for i in cur}
+            cur.extend(i for i in injs if i["name"].lower() not in known)
+    for tid, injs in by_team.items():
+        if tid in hoy:
+            rep["registros"] += len(injs)
+    rep["detalle"] = {"reporte": url_ok.rsplit("/", 1)[-1],
+                      **{n.team_by_espn_id(t)["abbreviation"]: ", ".join(f"{i['name']} ({i['status']})" for i in v)
+                         for t, v in by_team.items() if t in hoy}}
+    return rep
+
+
+# ---------------------------------------------------------------------------
+# 9. Alineaciones (NBA.com: titulares esperados / confirmados)
+# ---------------------------------------------------------------------------
+
+# Por si alguna fuente usa la abreviatura corta de ESPN
+ESPN_SHORT_TO_NBA = {"GS": "GSW", "NO": "NOP", "NY": "NYK", "SA": "SAS", "UTAH": "UTA", "WSH": "WAS"}
+NBA_HEADERS = {"Referer": "https://www.nba.com/", "Origin": "https://www.nba.com", "Accept": "application/json"}
+
+
+def _espn_team_from_nba_abbr(abbr):
+    a = ESPN_SHORT_TO_NBA.get(abbr, abbr)
+    return next((t for t in n.TEAMS if t["abbreviation"] == a), None)
+
+
+def agent_lineups(games, season):
+    """Titulares de cada equipo segun NBA.com ('Expected' o 'Confirmed', unos
+    30 min antes del juego). Si la alineacion esta CONFIRMADA y un jugador
+    aparece inactivo, se cuenta como FUERA en todos los calculos."""
+    rep = _report("alineaciones", "NBA.com: alineaciones del dia")
+    d = (games[0]["date"] if games else date.today().isoformat()).replace("-", "")
+    url = f"https://stats.nba.com/js/data/leaders/00_daily_lineups_{d}.json"
+    try:
+        resp = _http_get(url, headers=NBA_HEADERS, timeout=15)
+        if resp.status_code != 200:
+            rep["errores"].append(f"NBA.com respondio {resp.status_code}")
+            return rep
+        data = resp.json()
+    except Exception as e:
+        rep["errores"].append(f"no se pudo leer: {str(e)[:80]}")
+        return rep
+    detalle = {}
+    for gm in data.get("games", []):
+        for side in ("homeTeam", "awayTeam"):
+            tm = gm.get(side) or {}
+            team = _espn_team_from_nba_abbr(tm.get("teamAbbreviation", ""))
+            if not team:
+                continue
+            players = tm.get("players") or []
+            starters = [f"{p.get('firstName', '')} {p.get('lastName', '')}".strip() for p in players
+                        if p.get("position")]
+            status = next((p.get("lineupStatus") for p in players if p.get("lineupStatus")), "")
+            inactive = [f"{p.get('firstName', '')} {p.get('lastName', '')}".strip() for p in players
+                        if str(p.get("rosterStatus", "")).lower() == "inactive"]
+            if status.lower() == "confirmed":
+                extra = [{"name": nm, "status": "Out", "detail": "inactivo (alineacion confirmada)",
+                          "return_date": "", "athlete_id": ""} for nm in inactive]
+                with _OFFICIAL_LOCK:
+                    cur = n.OFFICIAL_INJURIES.setdefault(str(team["espn_id"]), [])
+                    known = {i["name"].lower() for i in cur}
+                    cur.extend(x for x in extra if x["name"].lower() not in known)
+            rep["registros"] += len(starters)
+            detalle[team["abbreviation"]] = f"{status or 'sin estado'}: {', '.join(starters) or '-'}"
+    if not detalle:
+        rep["avisos"].append("NBA.com aun no publica alineaciones de hoy (salen unas horas antes)")
+    rep["detalle"] = detalle
+    return rep
+
+
+# ---------------------------------------------------------------------------
+# 10. Estadisticas avanzadas de jugador (NBA.com tracking)
+# ---------------------------------------------------------------------------
+
+ADVANCED = {}  # nombre en minusculas -> {"asist_potenciales": x, "oport_rebote": y}
+
+
+def _nba_stats(measure, season):
+    s_ = f"{season - 1}-{str(season)[-2:]}"
+    url = ("https://stats.nba.com/stats/leaguedashptstats?LastNGames=10&LeagueID=00&PerMode=PerGame"
+           f"&PlayerOrTeam=Player&PtMeasureType={measure}&Season={s_}&SeasonType=Regular%20Season"
+           "&Month=0&OpponentTeamID=0&PORound=0&TeamID=0")
+    resp = _http_get(url, headers={**NBA_HEADERS, "x-nba-stats-origin": "stats", "x-nba-stats-token": "true"},
+                     timeout=20)
+    resp.raise_for_status()
+    rs = resp.json()["resultSets"][0]
+    return [dict(zip(rs["headers"], row)) for row in rs["rowSet"]]
+
+
+def agent_advanced(games, season):
+    """Asistencias potenciales y oportunidades de rebote (ultimos 10 juegos):
+    dicen cuanto 'genera' un jugador aunque el tiro no entre. Solo
+    informativo en cada pick. NBA.com suele bloquear servidores en la nube:
+    si pasa, el agente lo reporta y no afecta nada mas."""
+    rep = _report("avanzadas", "NBA.com: tracking (asist. potenciales, oport. de rebote)")
+    for measure, col, key in (("Passing", "POTENTIAL_AST", "asist_potenciales"),
+                              ("Rebounding", "REB_CHANCES", "oport_rebote")):
+        try:
+            rows = _nba_stats(measure, season)
+        except Exception as e:
+            rep["errores"].append(f"{measure}: {str(e)[:80]}")
+            continue
+        for row in rows:
+            name = str(row.get("PLAYER_NAME", "")).lower()
+            val = row.get(col)
+            if not name or val is None:
+                rep["limpiados"] += 1
+                continue
+            ADVANCED.setdefault(name, {})[key] = round(float(val), 1)
+            rep["registros"] += 1
+    rep["jugadores"] = dict(ADVANCED)
+    return rep
+
+
+# ---------------------------------------------------------------------------
+# 11. Arbitros del dia
+# ---------------------------------------------------------------------------
+
+def agent_referees(games, season):
+    """Cuadrilla de arbitros de cada juego (official.nba.com, se publica en
+    la manana). Informativo: aun no hay historial de tendencias por arbitro."""
+    rep = _report("arbitros", "official.nba.com: asignaciones")
+    try:
+        resp = _http_get("https://official.nba.com/referee-assignments/", timeout=20)
+        if resp.status_code != 200:
+            rep["errores"].append(f"respondio {resp.status_code}")
+            return rep
+        html = resp.text
+    except Exception as e:
+        rep["errores"].append(str(e)[:80])
+        return rep
+    detalle = {}
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.S | re.I):
+        cells = [re.sub(r"<[^>]+>", " ", c) for c in re.findall(r"<td[^>]*>(.*?)</td>", row, flags=re.S | re.I)]
+        cells = [re.sub(r"\s+", " ", c).strip() for c in cells]
+        if len(cells) >= 4 and "@" in cells[0]:
+            detalle[cells[0]] = ", ".join(c for c in cells[1:4] if c)
+            rep["registros"] += 1
+    if not detalle:
+        rep["avisos"].append("aun no se publican los arbitros de hoy (salen en la manana)")
+    rep["detalle"] = detalle
+    return rep
+
+
+# ---------------------------------------------------------------------------
+# 12. Auditor: revisa como va el sistema y avisa si algo empeora
+# ---------------------------------------------------------------------------
+
+AUDIT_DAYS = 14
+
+
+def agent_auditor(games, season):
+    """Revisa cada dia: (1) que los modelos sigan ganandole a la formula
+    simple y no empeoren respecto a la ultima semana; (2) el record real de
+    tus apuestas y lineas guardadas por categoria. Las categorias que fallan
+    quedan EN ALERTA (la app lo muestra junto a esos picks)."""
+    import lines_track as lt
+    rep = _report("auditor", "metricas nocturnas + tus resultados reales")
+    alerta = set()
+    detalle = {}
+    # 1) Modelos de props: modelo vs formula y tendencia
+    try:
+        h = pd.read_csv(os.path.join(APP_DIR, "training_history_props.csv"))
+        last = h.iloc[-1]
+        for k in ("points", "rebounds", "assists"):
+            m, b = last.get(f"mae_{k}"), last.get(f"mae_{k}_baseline")
+            if pd.notna(m) and pd.notna(b):
+                detalle[f"modelo {k}"] = f"error {m:.2f} vs formula {b:.2f}"
+                if m > b:
+                    alerta.add(k)
+                    rep["avisos"].append(f"{k}: el modelo ya no le gana a la formula simple")
+            prev = h[f"mae_{k}"].iloc[-8:-1] if f"mae_{k}" in h else pd.Series(dtype=float)
+            if len(prev) >= 3 and pd.notna(m) and m > prev.mean() * 1.05:
+                alerta.add(k)
+                rep["avisos"].append(f"{k}: el error subio {m / prev.mean() - 1:.0%} vs la ultima semana")
+        rep["registros"] += 1
+    except Exception as e:
+        rep["errores"].append(f"historial de props: {str(e)[:60]}")
+    # 2) Tus apuestas de props (ultimos 14 dias)
+    try:
+        b_ = pd.read_csv(os.path.join(APP_DIR, "props_bets_log.csv"))
+        b_ = b_[b_["evaluated"].astype(str).str.lower() == "true"]
+        b_ = b_[pd.to_datetime(b_["logged_at"], errors="coerce") >= pd.Timestamp.now() - pd.Timedelta(days=AUDIT_DAYS)]
+        for k, g in b_[b_["result"].isin(["W", "L"])].groupby("stat"):
+            acc = (g["result"] == "W").mean()
+            detalle[f"tus apuestas {k}"] = f"{(g['result'] == 'W').sum()}-{(g['result'] == 'L').sum()} ({acc:.0%})"
+            if len(g) >= 20 and acc < 0.5:
+                alerta.add(k)
+                rep["avisos"].append(f"{k}: tus apuestas van {acc:.0%} en {len(g)} (ultimos {AUDIT_DAYS} dias)")
+            rep["registros"] += len(g)
+    except Exception:
+        pass
+    # 3) Lineas reales de la casa
+    try:
+        ldf = pd.read_csv(os.path.join(APP_DIR, lt.LINES_PATH), dtype=str)
+        estado, n_, acc = lt.quarter_status(ldf)
+        detalle["1Q/2Q vs lineas reales"] = f"{estado} ({n_} lineas" + (f", {acc:.0%})" if acc is not None else ")")
+        if estado == "sin_ventaja":
+            alerta.add("q1q2")
+    except Exception:
+        pass
+    rep["categorias_en_alerta"] = sorted(alerta)
+    rep["detalle"] = detalle
+    return rep
+
+
 AGENTS = {
     "estadisticas": agent_stats,
     "lesiones": agent_injuries,
@@ -421,10 +793,15 @@ AGENTS = {
     "calendario": agent_schedule,
     "noticias": agent_news,
     "rivales": agent_rivals,
+    "lesiones_oficial": agent_official_injuries,
+    "alineaciones": agent_lineups,
+    "avanzadas": agent_advanced,
+    "arbitros": agent_referees,
+    "auditor": agent_auditor,
 }
 
 
-def run_agents(game_date=None, season=None, on_progress=None, max_workers=7):
+def run_agents(game_date=None, season=None, on_progress=None, max_workers=6):
     """Corre los 5 agentes EN PARALELO para los juegos de `game_date`.
     Regresa (juegos, {agente: reporte}). Al final guarda el cache una vez."""
     season = season or n.current_nba_season()

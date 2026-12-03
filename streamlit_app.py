@@ -46,6 +46,12 @@ import props_config as pc
 import nba_quarters as nq
 import lines_track as lt
 import data_agents as da
+
+try:  # clave de The Odds API (Settings -> Secrets en Streamlit) para el agente de momios
+    if st.secrets.get("ODDS_API_KEY"):
+        _os.environ.setdefault("ODDS_API_KEY", st.secrets["ODDS_API_KEY"])
+except Exception:
+    pass
 import nba_report as r
 import nba_track as track
 
@@ -320,6 +326,14 @@ def render_nba_report(team_a, team_b, team_home, team_away, matchup, rep_a, rep_
     c3.metric("Probabilidad de ganar", f"{favorito_ml['abbreviation']} {prob_fav*100:.1f}%",
               help=f"Sale del margen predicho y del error tipico del modelo, asi siempre coincide con el "
                    f"spread. Probabilidad de que gane el local ({team_home['full_name']}): {prob_home_win*100:.1f}%")
+
+    # Mercado (agente de momios, si hay clave de The Odds API)
+    mkt = ((((st.session_state.get("agents_report") or {}).get("reports") or {}).get("momios") or {})
+           .get("mercado") or {}).get(str(matchup["event_id"]) if matchup else "")
+    if mkt:
+        st.caption(f"💹 Mercado ({mkt['casas']} casas): total {mkt['total']} (modelo {num(pred_total)}) · "
+                   f"spread local {mkt['spread_local']:+} (modelo {-pred_margin:+.1f}) · "
+                   f"gana el local {mkt['prob_local']:.0%} (modelo {prob_home_win:.0%})")
 
     # Aviso si la formula simple (Fase 1) y el modelo no coinciden en el favorito
     if proj_a and proj_b:
@@ -771,6 +785,11 @@ def _render_pick_card(p, bundles, momio, run, origen="recomendado"):
         col1.caption(f"🆚 Contra este rival: {h2h[p['prop']]} {label.lower()} en {h2h['n']} juego(s) "
                      f"(su promedio reciente: {h2h.get('base_' + p['prop'])})"
                      + (" · poca muestra" if h2h["n"] < 3 else ""))
+    adv = da.ADVANCED.get(str(p["player"]).lower(), {})
+    if p["prop"] == "assists" and adv.get("asist_potenciales") is not None:
+        col1.caption(f"📊 Asistencias potenciales: {adv['asist_potenciales']} por juego (ultimos 10)")
+    if p["prop"] == "rebounds" and adv.get("oport_rebote") is not None:
+        col1.caption(f"📊 Oportunidades de rebote: {adv['oport_rebote']} por juego (ultimos 10)")
     key = f"{run}_{origen}_{p['event_id']}_{p['player_id']}_{p['prop']}"
     e1, e2 = col1.columns([1, 2])
     my_line = e1.number_input("Probar otra linea", value=float(p["line"]), step=1.0, min_value=0.5,
@@ -818,8 +837,13 @@ def _render_recommended_picks(df, bundles, run):
         g = picks[picks["event_id"] == event_id] if not picks.empty else picks
         r0 = gdf.iloc[0]
         st.subheader(f"{r0['team_abbr']} vs {r0['opp_abbr']}")
+        alerta = set((((st.session_state.get("agents_report") or {}).get("reports") or {}).get("auditor") or {})
+                     .get("categorias_en_alerta") or [])
         for k in pp.PICK_PROPS:
             st.markdown(f"**{iconos[k]}**")
+            if k in alerta:
+                st.warning("🔎 El auditor marco esta categoria EN ALERTA (ultimamente falla mas de lo normal): "
+                           "tomala con mas cuidado. Detalle en 'Fuentes de datos'.")
             gk = g[g["prop"] == k] if not g.empty else g
             if gk.empty:
                 st.caption("Ningun jugador con minutos suficientes para esta categoria.")
