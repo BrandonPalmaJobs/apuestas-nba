@@ -53,6 +53,16 @@ _cache_dirty = False
 # guardado de todo un reentrenamiento. Cada llave va a un archivo fijo
 # segun su hash, asi cada archivo se queda chico (~1/16 del total).
 _SHARD_DIR = os.path.join(_CACHE_DIR, "summaries")
+# En la app de Streamlit el cache NUEVO se escribe en una carpeta aparte, NO
+# versionada (cache_local/): si la app modificaba cache/summaries/, Streamlit
+# Cloud ya no podia actualizarse con el codigo nuevo de GitHub (cambios
+# locales en archivos que el reentrenamiento nocturno tambien modifica) y se
+# quedaba en la version vieja. GitHub Actions sigue escribiendo en el repo.
+_LOCAL_SHARD_DIR = os.path.join(os.path.dirname(_CACHE_DIR), "cache_local", "summaries")
+
+
+def _write_dir():
+    return _LOCAL_SHARD_DIR if os.environ.get("NBA_CACHE_WRITE_LOCAL") else _SHARD_DIR
 N_SHARDS = 16
 
 
@@ -65,22 +75,24 @@ def _shard_of(key):
     return zlib.crc32(key.encode("utf-8")) % N_SHARDS
 
 
-def _shard_path(i):
-    return os.path.join(_SHARD_DIR, f"part_{i:02d}.json")
+def _shard_path(i, base=None):
+    return os.path.join(base or _SHARD_DIR, f"part_{i:02d}.json")
 
 
 def _load_summary_cache():
     global _summary_cache, _cache_dirty
     if _summary_cache is None:
         cache = {}
-        for i in range(N_SHARDS):
-            p = _shard_path(i)
-            if os.path.exists(p):
-                try:
-                    with open(p, "r", encoding="utf-8") as f:
-                        cache.update(json.load(f))
-                except Exception:
-                    pass
+        dirs = [_SHARD_DIR] + ([_LOCAL_SHARD_DIR] if _write_dir() != _SHARD_DIR else [])
+        for base in dirs:  # repo primero; lo local (mas nuevo) encima
+            for i in range(N_SHARDS):
+                p = _shard_path(i, base)
+                if os.path.exists(p):
+                    try:
+                        with open(p, "r", encoding="utf-8") as f:
+                            cache.update(json.load(f))
+                    except Exception:
+                        pass
         # Migracion: el archivo unico viejo se lee una vez y se reparte
         if os.path.exists(_SUMMARY_CACHE_PATH):
             try:
@@ -102,7 +114,7 @@ def flush_cache():
     if not _cache_dirty or _summary_cache is None:
         return
     import threading
-    os.makedirs(_SHARD_DIR, exist_ok=True)
+    os.makedirs(_write_dir(), exist_ok=True)
     # Varias pestanas de la app pueden descargar y guardar al mismo tiempo
     # (cada una es un hilo del mismo proceso): se copia el cache de golpe
     # (atomico) antes de recorrerlo, y cada guardado usa su propio archivo
@@ -114,7 +126,7 @@ def flush_cache():
         for k, v in snapshot.items():
             shards[_shard_of(k)][k] = v
         _write_shards(shards)
-    if os.path.exists(_SUMMARY_CACHE_PATH):
+    if os.path.exists(_SUMMARY_CACHE_PATH) and _write_dir() == _SHARD_DIR:
         try:
             os.remove(_SUMMARY_CACHE_PATH)
         except OSError:
@@ -125,10 +137,10 @@ def flush_cache():
 def _write_shards(shards):
     import threading
     for i, part in enumerate(shards):
-        tmp = _shard_path(i) + f".{os.getpid()}.{threading.get_ident()}.tmp"
+        tmp = _shard_path(i, _write_dir()) + f".{os.getpid()}.{threading.get_ident()}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(part, f, sort_keys=True, separators=(",", ":"))  # orden fijo = diffs chicos
-        os.replace(tmp, _shard_path(i))
+        os.replace(tmp, _shard_path(i, _write_dir()))
 
 
 def get_json(url, params=None, retries=3, timeout=25, min_interval=0.3):

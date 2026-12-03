@@ -13,6 +13,9 @@ Correr localmente para probar:
     streamlit run streamlit_app.py
 """
 
+import os as _os
+_os.environ.setdefault("NBA_CACHE_WRITE_LOCAL", "1")  # ver nba_data._LOCAL_SHARD_DIR
+
 import json
 import os
 import statistics

@@ -3,3 +3,4 @@ __pycache__/
 .streamlit/secrets.toml
 cache/team_series_last_run.pkl
 cache/summaries/*.tmp
+cache_local/
