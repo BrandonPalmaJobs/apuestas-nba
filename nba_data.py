@@ -56,6 +56,10 @@ _SHARD_DIR = os.path.join(_CACHE_DIR, "summaries")
 N_SHARDS = 16
 
 
+import threading as _threading
+_FLUSH_LOCK = _threading.Lock()
+
+
 def _shard_of(key):
     import zlib
     return zlib.crc32(key.encode("utf-8")) % N_SHARDS
@@ -97,19 +101,34 @@ def flush_cache():
     global _cache_dirty
     if not _cache_dirty or _summary_cache is None:
         return
+    import threading
     os.makedirs(_SHARD_DIR, exist_ok=True)
-    shards = [{} for _ in range(N_SHARDS)]
-    for k, v in _summary_cache.items():
-        shards[_shard_of(k)][k] = v
+    # Varias pestanas de la app pueden descargar y guardar al mismo tiempo
+    # (cada una es un hilo del mismo proceso): se copia el cache de golpe
+    # (atomico) antes de recorrerlo, y cada guardado usa su propio archivo
+    # temporal - asi no truena con "dictionary changed size during iteration"
+    # ni se pisan los archivos.
+    with _FLUSH_LOCK:
+        snapshot = _summary_cache.copy()
+        shards = [{} for _ in range(N_SHARDS)]
+        for k, v in snapshot.items():
+            shards[_shard_of(k)][k] = v
+        _write_shards(shards)
+    if os.path.exists(_SUMMARY_CACHE_PATH):
+        try:
+            os.remove(_SUMMARY_CACHE_PATH)
+        except OSError:
+            pass
+    _cache_dirty = False
+
+
+def _write_shards(shards):
+    import threading
     for i, part in enumerate(shards):
-        tmp = _shard_path(i) + ".tmp"
+        tmp = _shard_path(i) + f".{os.getpid()}.{threading.get_ident()}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(part, f, sort_keys=True, separators=(",", ":"))  # orden fijo = diffs chicos
         os.replace(tmp, _shard_path(i))
-    # El archivo unico viejo ya quedo repartido: se borra
-    if os.path.exists(_SUMMARY_CACHE_PATH):
-        os.remove(_SUMMARY_CACHE_PATH)
-    _cache_dirty = False
 
 
 def get_json(url, params=None, retries=3, timeout=25, min_interval=0.3):
