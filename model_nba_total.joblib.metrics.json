@@ -1,17 +1,17 @@
 [
   {
     "modelo": "Baseline (formula puntos totales)",
-    "mae": 15.3447,
-    "rmse": 19.4522
+    "mae": 15.3539,
+    "rmse": 19.4486
   },
   {
     "modelo": "Regresion lineal",
-    "mae": 15.6192,
-    "rmse": 19.6131
+    "mae": 15.6197,
+    "rmse": 19.6085
   },
   {
     "modelo": "Gradient Boosting",
-    "mae": 15.5646,
-    "rmse": 19.6184
+    "mae": 15.5704,
+    "rmse": 19.6876
   }
 ]
