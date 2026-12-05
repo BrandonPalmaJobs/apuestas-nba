@@ -1,0 +1,52 @@
+name: Reentrenar modelos NFL
+
+# Reentrena los modelos de NFL (carpeta nfl/) en un servidor de GitHub.
+# La historia desde 2006 ya esta guardada en nfl/data/, asi que solo se baja
+# la temporada en curso: tarda 2-3 minutos, no horas.
+#
+# Cuando corre (hora CDMX = UTC-6):
+#   - martes 4:13 am  -> ya con el Monday Night Football
+#   - viernes 4:13 am -> ya con el Thursday Night Football y lesionados del jueves
+#   - domingo 8:13 am -> reporte final de lesionados (viernes) y QBs anunciados
+# A mano: pestana "Actions" -> "Reentrenar modelos NFL" -> "Run workflow".
+on:
+  schedule:
+    - cron: "13 10 * * 2"
+    - cron: "13 10 * * 5"
+    - cron: "13 14 * * 0"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  reentrenar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: nfl
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Reentrenar
+        run: python nfl_retrain_pipeline.py --force
+
+      - name: Guardar modelos y datos actualizados en el repo
+        if: always()
+        run: |
+          git config user.name "NFL Apuestas Bot"
+          git config user.email "nfl-apuestas-bot@users.noreply.github.com"
+          # predictions_log_nfl.csv lo escribe la app (Streamlit); no se toca aqui
+          git checkout -- predictions_log_nfl.csv 2>/dev/null || true
+          git add model_nfl_*.joblib* training_data_nfl.csv training_history_nfl.csv data/
+          git diff --cached --quiet || git commit -m "Reentrenamiento automatico NFL (GitHub Actions) $(date -u +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push

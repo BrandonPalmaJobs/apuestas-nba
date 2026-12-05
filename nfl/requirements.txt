@@ -1,0 +1,8 @@
+requests
+pandas
+numpy
+pyarrow
+scikit-learn
+scipy
+joblib
+streamlit==1.61.1

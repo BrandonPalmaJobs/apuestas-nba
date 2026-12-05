@@ -1,0 +1,12 @@
+{
+  "_nota": "Pronostico Open-Meteo bajado a mano el 2026-12-05 (respaldo si la app no puede consultar Open-Meteo). temp F, wind mph, precip 1 = lluvia/nieve probable",
+  "2026_13_CIN_CLE": {"temp": 57.7, "wind": 11.7, "precip": 1.0},
+  "2026_13_JAX_CHI": {"temp": 50.1, "wind": 11.7, "precip": 1.0},
+  "2026_13_LAC_TB": {"temp": 77.5, "wind": 5.0, "precip": 0.0},
+  "2026_13_SF_NYG": {"temp": 45.0, "wind": 8.5, "precip": 0.0},
+  "2026_13_WAS_TEN": {"temp": 70.4, "wind": 12.7, "precip": 1.0},
+  "2026_13_MIA_DEN": {"temp": 28.4, "wind": 2.0, "precip": 0.0},
+  "2026_13_BUF_NE": {"temp": 39.5, "wind": 5.6, "precip": 0.0},
+  "2026_13_HOU_PIT": {"temp": 56.6, "wind": 10.7, "precip": 1.0},
+  "2026_13_DAL_SEA": {"temp": 47.6, "wind": 8.8, "precip": 0.0}
+}
