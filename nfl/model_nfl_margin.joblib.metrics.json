@@ -1,0 +1,43 @@
+{
+  "comparacion": [
+    {
+      "modelo": "Baseline (formula margen local (spread))",
+      "mae": 10.1346,
+      "rmse": 13.0691
+    },
+    {
+      "modelo": "Regresion lineal (ridge)",
+      "mae": 9.9474,
+      "rmse": 12.7875
+    },
+    {
+      "modelo": "Gradient Boosting",
+      "mae": 10.0611,
+      "rmse": 12.9686
+    },
+    {
+      "modelo": "Ensamble (ridge + boosting)",
+      "mae": 9.9647,
+      "rmse": 12.827
+    }
+  ],
+  "sigma": 12.785083216406425,
+  "line_mae": 9.702415458937198,
+  "vs_line": {
+    "juegos": 1009,
+    "acierto": 0.4866,
+    "acierto_dif_3+": 0.5216,
+    "juegos_dif_3+": 232,
+    "acierto_dif_5+": 0.5667,
+    "juegos_dif_5+": 60
+  },
+  "blend": {
+    "w_model": 0.21449933536641366,
+    "w_line": 0.9728435909912573,
+    "intercept": 0.09412135838793056,
+    "mae": 9.735138419180434
+  },
+  "brier_win": 0.21592593952667932,
+  "acc_win": 0.6524685382381413,
+  "acc_win_blend": 0.6815101645692159
+}
