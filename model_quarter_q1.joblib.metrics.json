@@ -2,31 +2,31 @@
   "modelos": [
     {
       "modelo": "Linea estilo casa (fraccion del total)",
-      "mae": 6.582
+      "mae": 6.584
     },
     {
       "modelo": "Promedio del cuarto (anotados/permitidos)",
-      "mae": 6.641
+      "mae": 6.645
     },
     {
       "modelo": "Ritmo del cuarto x puntos por posesion",
-      "mae": 6.654
+      "mae": 6.657
     },
     {
       "modelo": "Promedio ajustado (localia + back-to-back)",
-      "mae": 6.609
+      "mae": 6.612
     },
     {
       "modelo": "Regresion lineal",
-      "mae": 6.587
+      "mae": 6.596
     },
     {
       "modelo": "Gradient Boosting",
-      "mae": 6.82
+      "mae": 6.851
     }
   ],
   "over_under": {
-    "brier": 0.256,
+    "brier": 0.2561,
     "brier_moneda": 0.25,
     "acierto_over_under": 0.4044,
     "acierto_si_confianza_60": null,
@@ -35,11 +35,11 @@
       {
         "rango": "50%-60%",
         "n": 272,
-        "predicho": 0.526,
+        "predicho": 0.527,
         "real": 0.404
       }
     ]
   },
-  "n_train": 2168,
+  "n_train": 2170,
   "n_test": 543
 }
