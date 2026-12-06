@@ -5,3 +5,4 @@ logged_at,event_id,game_date,player_id,player_name,team,team_espn_id,opponent,st
 2026-10-29T16:06:16,401909893,2026-10-30,4432158,Evan Mobley,Cleveland Cavaliers,5,Atlanta Hawks,rebounds,5.5,OVER,-900,9.54,Gradient Boosting,0.8686,0.9,-0.0314,,,,False
 2026-12-03T23:11:59,401910087,2026-12-03,4711294,Buzelis,Chicago Bulls,4,Cleveland Cavaliers,points,11.5,OVER,-110,20.05,pick recomendado,0.7961,0.5238,0.2723,,,,False
 2026-12-03T23:12:21,401910087,2026-12-03,4397189,Smith,Chicago Bulls,4,Cleveland Cavaliers,points,9.5,OVER,-110,17.69,pick manual,0.8008,0.5238,0.277,,,,False
+2026-12-06T21:10:00,401937097,2026-12-06,4395725,Herro,Milwaukee Bucks,15,Utah Jazz,points,14.5,OVER,-110,22.5,pick recomendado,0.7888,0.5238,0.265,,,,False
