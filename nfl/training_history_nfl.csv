@@ -1,3 +1,4 @@
 timestamp,n_rows,modelo_total,mae_total,mae_total_baseline,mae_total_linea,ou_acierto,modelo_margin,mae_margin,mae_margin_baseline,mae_margin_linea,ats_acierto,ganador_acierto
 2026-12-05T17:18:11,5344,Regresion lineal (ridge),10.3131,10.5677,10.1841,0.4951,Regresion lineal (ridge),9.9474,10.1346,9.7024,0.4866,0.6525
 2026-12-05T17:25:40,5344,Regresion lineal (ridge),10.3131,10.5677,10.1841,0.4951,Regresion lineal (ridge),9.9474,10.1346,9.7024,0.4866,0.6525
+2026-12-06T21:50:05,5351,Regresion lineal (ridge),10.3003,10.5603,10.1766,0.4957,Regresion lineal (ridge),9.9438,10.1317,9.6972,0.4862,0.6529
