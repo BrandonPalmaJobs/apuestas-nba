@@ -1,20 +1,20 @@
 [
   {
     "modelo": "Baseline (formula -> logistica)",
-    "accuracy": 0.6789,
-    "auc": 0.7418,
-    "brier": 0.207
-  },
-  {
-    "modelo": "Regresion logistica",
-    "accuracy": 0.6716,
-    "auc": 0.7279,
+    "accuracy": 0.674,
+    "auc": 0.7346,
     "brier": 0.2098
   },
   {
+    "modelo": "Regresion logistica",
+    "accuracy": 0.6685,
+    "auc": 0.7209,
+    "brier": 0.2121
+  },
+  {
     "modelo": "Gradient Boosting",
-    "accuracy": 0.6606,
-    "auc": 0.7289,
-    "brier": 0.209
+    "accuracy": 0.6593,
+    "auc": 0.7232,
+    "brier": 0.2108
   }
 ]

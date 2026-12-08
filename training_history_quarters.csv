@@ -29,3 +29,4 @@ timestamp,n_games,modelo_q1,mae_q1,mae_q1_casa,acierto_ou_q1,modelo_q2,mae_q2,ma
 2026-12-05T18:02:35,2711,Linea estilo casa (fraccion del total),6.582,6.582,0.4044,Regresion lineal,6.852,6.882,0.5551
 2026-12-06T17:55:52,2713,Linea estilo casa (fraccion del total),6.584,6.584,0.4044,Regresion lineal,6.848,6.872,0.614
 2026-12-07T22:55:56,2720,Linea estilo casa (fraccion del total),6.617,6.617,0.4118,Linea estilo casa (fraccion del total),6.89,6.89,0.4963
+2026-12-08T21:25:27,2724,Linea estilo casa (fraccion del total),6.598,6.598,0.4725,Regresion lineal,6.939,6.941,0.6154
