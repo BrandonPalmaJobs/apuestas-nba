@@ -1,17 +1,17 @@
 [
   {
     "modelo": "Baseline (formula margen local (spread))",
-    "mae": 12.0501,
-    "rmse": 15.3457
+    "mae": 12.0146,
+    "rmse": 15.3044
   },
   {
     "modelo": "Regresion lineal",
-    "mae": 11.8266,
-    "rmse": 15.2655
+    "mae": 11.8045,
+    "rmse": 15.2318
   },
   {
     "modelo": "Gradient Boosting",
-    "mae": 12.1923,
-    "rmse": 15.5928
+    "mae": 12.0976,
+    "rmse": 15.5712
   }
 ]
