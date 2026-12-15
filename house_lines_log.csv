@@ -59,3 +59,9 @@ logged_at,market,event_id,game_date,subject_id,subject,team_espn_id,opp_espn_id,
 2026-12-03T22:53:02,q_total,401910089,2026-12-03,26@22,UTA @ POR,22,26,q2,54.5,-109.8901098901099,56.34,0.529,Promedio ajustado (localia + back-to-back),69.0,OVER,True
 2026-12-03T22:53:02,q_team,401910089,2026-12-03,26,UTA,26,22,q2,27.5,-109.8901098901099,27.87,0.5258,Promedio ajustado (localia + back-to-back),29.0,OVER,True
 2026-12-03T22:53:02,q_team,401910089,2026-12-03,22,POR,22,26,q2,28.5,-109.8901098901099,28.47,0.498,Promedio ajustado (localia + back-to-back),40.0,OVER,True
+2026-12-15T22:03:47,q_total,401910115,2026-12-15,24@5,SAS @ CLE,5,24,q1,57.5,-109.8901098901099,57.05,0.4777,Linea estilo casa (fraccion del total),None,None,False
+2026-12-15T22:03:47,q_team,401910115,2026-12-15,24,SAS,24,5,q1,26.5,-109.8901098901099,26.71,0.5137,Linea estilo casa (fraccion del total),None,None,False
+2026-12-15T22:03:47,q_team,401910115,2026-12-15,5,CLE,5,24,q1,30.5,-109.8901098901099,30.34,0.4894,Linea estilo casa (fraccion del total),None,None,False
+2026-12-15T22:03:47,q_total,401910115,2026-12-15,24@5,SAS @ CLE,5,24,q2,56.5,-109.8901098901099,56.43,0.49,Linea estilo casa (fraccion del total),None,None,False
+2026-12-15T22:03:47,q_team,401910115,2026-12-15,24,SAS,24,5,q2,30.5,-109.8901098901099,30.06,0.4729,Linea estilo casa (fraccion del total),None,None,False
+2026-12-15T22:03:47,q_team,401910115,2026-12-15,5,CLE,5,24,q2,26.5,-109.8901098901099,26.37,0.4915,Linea estilo casa (fraccion del total),None,None,False
