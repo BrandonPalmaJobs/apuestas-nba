@@ -95,9 +95,15 @@ logged_at,market,event_id,game_date,subject_id,subject,team_espn_id,opp_espn_id,
 2026-12-16T22:42:23,q_total,401910121,2026-12-16,5@19,CLE @ ORL,19,5,q2,55.5,-109.8901098901099,55.11,0.471,Linea estilo casa (fraccion del total),,,False
 2026-12-16T22:42:23,q_team,401910121,2026-12-16,5,CLE,5,19,q2,26.5,-109.8901098901099,26.31,0.4875,Linea estilo casa (fraccion del total),,,False
 2026-12-16T22:42:23,q_team,401910121,2026-12-16,19,ORL,19,5,q2,28.5,-109.8901098901099,28.8,0.5202,Linea estilo casa (fraccion del total),,,False
-2026-12-16T22:42:27,q_total,401910122,2026-12-16,6@17,DAL @ BKN,17,6,q1,56.5,-109.8901098901099,56.13,0.4823,Linea estilo casa (fraccion del total),None,None,False
-2026-12-16T22:42:27,q_team,401910122,2026-12-16,6,DAL,6,17,q1,27.5,-109.8901098901099,27.87,0.5248,Linea estilo casa (fraccion del total),None,None,False
-2026-12-16T22:42:27,q_team,401910122,2026-12-16,17,BKN,17,6,q1,28.5,-109.8901098901099,28.26,0.4839,Linea estilo casa (fraccion del total),None,None,False
-2026-12-16T22:42:27,q_total,401910122,2026-12-16,6@17,DAL @ BKN,17,6,q2,55.5,-109.8901098901099,55.52,0.4914,Linea estilo casa (fraccion del total),None,None,False
-2026-12-16T22:42:27,q_team,401910122,2026-12-16,6,DAL,6,17,q2,27.5,-109.8901098901099,27.58,0.5056,Linea estilo casa (fraccion del total),None,None,False
-2026-12-16T22:42:27,q_team,401910122,2026-12-16,17,BKN,17,6,q2,27.5,-109.8901098901099,27.94,0.5315,Linea estilo casa (fraccion del total),None,None,False
+2026-12-16T22:42:27,q_total,401910122,2026-12-16,6@17,DAL @ BKN,17,6,q1,56.5,-109.8901098901099,56.13,0.4823,Linea estilo casa (fraccion del total),,,False
+2026-12-16T22:42:27,q_team,401910122,2026-12-16,6,DAL,6,17,q1,27.5,-109.8901098901099,27.87,0.5248,Linea estilo casa (fraccion del total),,,False
+2026-12-16T22:42:27,q_team,401910122,2026-12-16,17,BKN,17,6,q1,28.5,-109.8901098901099,28.26,0.4839,Linea estilo casa (fraccion del total),,,False
+2026-12-16T22:42:27,q_total,401910122,2026-12-16,6@17,DAL @ BKN,17,6,q2,55.5,-109.8901098901099,55.52,0.4914,Linea estilo casa (fraccion del total),,,False
+2026-12-16T22:42:27,q_team,401910122,2026-12-16,6,DAL,6,17,q2,27.5,-109.8901098901099,27.58,0.5056,Linea estilo casa (fraccion del total),,,False
+2026-12-16T22:42:27,q_team,401910122,2026-12-16,17,BKN,17,6,q2,27.5,-109.8901098901099,27.94,0.5315,Linea estilo casa (fraccion del total),,,False
+2026-12-16T22:42:32,q_total,401910123,2026-12-16,24@28,SAS @ TOR,28,24,q1,56.5,-109.8901098901099,56.33,0.4919,Linea estilo casa (fraccion del total),None,None,False
+2026-12-16T22:42:32,q_team,401910123,2026-12-16,24,SAS,24,28,q1,26.5,-109.8901098901099,26.53,0.5018,Linea estilo casa (fraccion del total),None,None,False
+2026-12-16T22:42:32,q_team,401910123,2026-12-16,28,TOR,28,24,q1,29.5,-109.8901098901099,29.81,0.5195,Linea estilo casa (fraccion del total),None,None,False
+2026-12-16T22:42:32,q_total,401910123,2026-12-16,24@28,SAS @ TOR,28,24,q2,55.5,-109.8901098901099,55.72,0.5008,Linea estilo casa (fraccion del total),None,None,False
+2026-12-16T22:42:32,q_team,401910123,2026-12-16,24,SAS,24,28,q2,28.5,-109.8901098901099,28.38,0.4913,Linea estilo casa (fraccion del total),None,None,False
+2026-12-16T22:42:32,q_team,401910123,2026-12-16,28,TOR,28,24,q2,27.5,-109.8901098901099,27.34,0.489,Linea estilo casa (fraccion del total),None,None,False
