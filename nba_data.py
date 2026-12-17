@@ -24,6 +24,7 @@ import os
 import sys
 import time
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -722,6 +723,84 @@ def _core_team_injuries(espn_team_id):
     return out
 
 
+# ---------------------------------------------------------------------------
+# Reporte OFICIAL de lesiones de la NBA (PDF). Se actualiza antes que ESPN y
+# MANDA sobre ESPN: si la NBA pone a un jugador "Available", deja de contar
+# como baja aunque ESPN siga diciendo "Out" (paso con Jaylen Brown).
+# ---------------------------------------------------------------------------
+
+NBA_INJ_BASE = "https://ak-static.cms.nba.com/referee/injury/"
+_OFFICIAL_STATUSES = ("Out", "Questionable", "Doubtful", "Probable", "Available")
+_OFFICIAL = {"at": 0, "data": None, "url": None}
+OFFICIAL_CACHE_MIN = 15
+
+
+def _official_report_urls(hours_back=8):
+    from datetime import timedelta
+    now_et = datetime.now(ZoneInfo("America/New_York"))
+    t = now_et.replace(minute=(now_et.minute // 15) * 15, second=0, microsecond=0)
+    out = []
+    for _ in range(hours_back * 4):
+        h12 = t.hour % 12 or 12
+        ampm = "AM" if t.hour < 12 else "PM"
+        d = t.strftime("%Y-%m-%d")
+        out.append(f"{NBA_INJ_BASE}Injury-Report_{d}_{h12:02d}_{t.minute:02d}{ampm}.pdf")
+        if t.minute == 0:
+            out.append(f"{NBA_INJ_BASE}Injury-Report_{d}_{h12:02d}{ampm}.pdf")
+        t -= timedelta(minutes=15)
+    return out
+
+
+def parse_official_report(text):
+    """Texto del PDF -> {espn_id: {nombre_normalizado: {name, status, detail}}},
+    INCLUIDOS los 'Available' (sirven para quitar bajas viejas de ESPN)."""
+    import re
+    row = re.compile(r"([A-Z][A-Za-z'\.\- ]+?), ([A-Z][A-Za-z'\.\- ]+?)\s+(" + "|".join(_OFFICIAL_STATUSES)
+                     + r")\b\s*(.*)$")
+    by_team, current = {}, None
+    names = sorted(((t["full_name"], str(t["espn_id"])) for t in TEAMS), key=lambda x: -len(x[0]))
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        for full, tid in names:
+            if full in line:
+                current = tid
+                line = line.split(full, 1)[1].strip()
+                break
+        m = row.search(line)
+        if not m or current is None:
+            continue
+        last, first, status, reason = m.groups()
+        name = f"{first.strip()} {last.strip()}"
+        by_team.setdefault(current, {})[_norm_name(name)] = {
+            "name": name, "status": status, "detail": reason.strip()[:80], "return_date": "", "athlete_id": ""}
+    return by_team
+
+
+def official_injury_report():
+    """El reporte oficial mas reciente (cache 15 min). {} si no se pudo."""
+    if _OFFICIAL["data"] is not None and time.time() - _OFFICIAL["at"] < OFFICIAL_CACHE_MIN * 60:
+        return _OFFICIAL["data"]
+    data = {}
+    try:
+        import io
+        import pdfplumber
+        for url in _official_report_urls():
+            _wait_global_slot()
+            r = requests.get(url, headers=HEADERS, timeout=15)
+            if r.status_code == 200 and r.content[:4] == b"%PDF":
+                with pdfplumber.open(io.BytesIO(r.content)) as pdf:
+                    text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+                data = parse_official_report(text)
+                _OFFICIAL["url"] = url
+                break
+            if r.status_code == 403:
+                break
+    except Exception as e:
+        print(f"  reporte oficial NBA no disponible: {e}", file=sys.stderr)
+    _OFFICIAL.update(at=time.time(), data=data)
+    return data
+
+
 def espn_team_injuries(espn_team_id):
     """Lesionados ACTUALES de un equipo, juntando varias fuentes de ESPN (si
     una falla o viene vacia, se usan las demas):
@@ -782,7 +861,24 @@ def espn_team_injuries(espn_team_id):
         # Sin roster para confirmar: la fuente "equipo" es la que mezcla
         # equipos, asi que sus datos no se usan.
         items = [i for i in items if i.get("source") != "equipo"]
-    if items or found:
+    # El reporte OFICIAL de la NBA manda: corrige estados, quita a los que
+    # la NBA ya pone "Available" y agrega bajas que ESPN aun no tiene.
+    official = official_injury_report().get(tid) or {}
+    if official:
+        merged = []
+        for i in items:
+            o = official.get(_norm_name(i["name"]))
+            if o is None:
+                merged.append(i)
+            elif o["status"] != "Available":
+                merged.append({**i, "status": o["status"], "detail": o["detail"] or i.get("detail", ""),
+                               "source": "nba_oficial"})
+            # Available -> ya no es baja
+        have = {_norm_name(i["name"]) for i in merged}
+        merged += [{**o, "source": "nba_oficial"} for k, o in official.items()
+                   if o["status"] != "Available" and k not in have]
+        items = merged
+    if items or found or official:
         errors = []  # alguna fuente si respondio: la lista es confiable
     return items, errors
 

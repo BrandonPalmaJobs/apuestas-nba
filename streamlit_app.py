@@ -183,14 +183,18 @@ def render_team_block(rep, projection, quarters, col):
 
         detail = rep.get("injuries_detail") or []
         if detail:
-            st.markdown(f"**Lesionados ({len(detail)}, reporte de ESPN al momento):**")
+            oficial = any(i.get("source") == "nba_oficial" for i in detail) or bool(n._OFFICIAL.get("url"))
+            st.markdown(f"**Lesionados ({len(detail)}, "
+                        + ("reporte oficial NBA + ESPN" if oficial else "ESPN; reporte oficial NBA no disponible")
+                        + " al momento):**")
             iconos = {"out": "🔴", "doubtful": "🟠", "questionable": "🟡", "day-to-day": "🟡", "probable": "🟢"}
             for inj in sorted(detail, key=lambda x: list(iconos).index(x["status"].lower())
                               if x["status"].lower() in iconos else 9):
                 icono = iconos.get(inj["status"].lower(), "⚪")
                 extra = " · ".join(x for x in (inj.get("detail"), f"regreso aprox. {inj['return_date'][:10]}"
                                                  if inj.get("return_date") else "") if x)
-                st.caption(f"{icono} **{inj['name']}** — {inj['status']}" + (f" ({extra})" if extra else ""))
+                fuente = " · ✅ reporte oficial NBA" if inj.get("source") == "nba_oficial" else ""
+                st.caption(f"{icono} **{inj['name']}** — {inj['status']}" + (f" ({extra})" if extra else "") + fuente)
         elif rep.get("injuries_auto"):
             st.markdown("**Lesionados (reporte de ESPN):**")
             for inj in rep["injuries_auto"]:
