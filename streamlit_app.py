@@ -187,6 +187,10 @@ def render_team_block(rep, projection, quarters, col):
             st.markdown(f"**Lesionados ({len(detail)}, "
                         + ("reporte oficial NBA + ESPN" if oficial else "ESPN; reporte oficial NBA no disponible")
                         + " al momento):**")
+            if not oficial:
+                st.warning("⚠️ No se pudo leer el reporte oficial de la NBA; estos estados son de ESPN y pueden "
+                           "estar atrasados (ej. un jugador que ya subió a 'Questionable'). "
+                           + (f"Motivo: {n._OFFICIAL.get('error')}" if n._OFFICIAL.get('error') else ""))
             iconos = {"out": "🔴", "doubtful": "🟠", "questionable": "🟡", "day-to-day": "🟡", "probable": "🟢"}
             for inj in sorted(detail, key=lambda x: list(iconos).index(x["status"].lower())
                               if x["status"].lower() in iconos else 9):

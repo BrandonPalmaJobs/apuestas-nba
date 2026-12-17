@@ -731,7 +731,7 @@ def _core_team_injuries(espn_team_id):
 
 NBA_INJ_BASE = "https://ak-static.cms.nba.com/referee/injury/"
 _OFFICIAL_STATUSES = ("Out", "Questionable", "Doubtful", "Probable", "Available")
-_OFFICIAL = {"at": 0, "data": None, "url": None}
+_OFFICIAL = {"at": 0, "data": None, "url": None, "error": ""}
 OFFICIAL_CACHE_MIN = 15
 
 
@@ -776,28 +776,89 @@ def parse_official_report(text):
     return by_team
 
 
+OFFICIAL_INDEX_URLS = [
+    "https://official.nba.com/nba-injury-report-2026-27-season/",
+    "https://official.nba.com/nba-injury-report-2025-26-season/",
+]
+
+
+def _official_links_from_index():
+    """Links a PDFs del indice oficial de la NBA, del mas nuevo al mas viejo."""
+    import re
+    links = []
+    for page in OFFICIAL_INDEX_URLS:
+        try:
+            r = requests.get(page, headers=HEADERS, timeout=15)
+            if r.status_code == 200:
+                links += re.findall(r'https?://[^"\'\s]+Injury-Report_[^"\'\s]+?\.pdf', r.text)
+        except Exception:
+            pass
+        if links:
+            break
+
+    def key(u):
+        import re as _re
+        m = _re.search(r"_(\d{4}-\d{2}-\d{2})_(\d{2})(?:_(\d{2}))?(AM|PM)", u)
+        if not m:
+            return ""
+        h = int(m.group(2)) % 12 + (12 if m.group(4) == "PM" else 0)
+        return f"{m.group(1)} {h:02d}:{m.group(3) or '00'}"
+    return sorted(set(links), key=key, reverse=True)
+
+
+def _fetch_pdf(url):
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=15)
+        if r.status_code == 200 and r.content[:4] == b"%PDF":
+            return r.content
+    except Exception:
+        pass
+    return None
+
+
 def official_injury_report():
-    """El reporte oficial mas reciente (cache 15 min). {} si no se pudo."""
+    """El reporte oficial mas reciente (cache 15 min). {} si no se pudo.
+    1) busca el link en el indice oficial; 2) si no, prueba los nombres de
+    archivo de las ultimas horas EN PARALELO. Ojo: el servidor responde 403
+    (no 404) cuando un archivo no existe, asi que un 403 NO es bloqueo."""
     if _OFFICIAL["data"] is not None and time.time() - _OFFICIAL["at"] < OFFICIAL_CACHE_MIN * 60:
         return _OFFICIAL["data"]
-    data = {}
+    data, err = {}, ""
     try:
         import io
+        from concurrent.futures import ThreadPoolExecutor
         import pdfplumber
-        for url in _official_report_urls():
-            _wait_global_slot()
-            r = requests.get(url, headers=HEADERS, timeout=15)
-            if r.status_code == 200 and r.content[:4] == b"%PDF":
-                with pdfplumber.open(io.BytesIO(r.content)) as pdf:
-                    text = "\n".join(page.extract_text() or "" for page in pdf.pages)
-                data = parse_official_report(text)
-                _OFFICIAL["url"] = url
+        content, used = None, None
+        for url in _official_links_from_index()[:3]:
+            content = _fetch_pdf(url)
+            if content:
+                used = url
                 break
-            if r.status_code == 403:
-                break
+        if content is None:
+            cands = _official_report_urls(hours_back=12)
+            with ThreadPoolExecutor(max_workers=8) as ex:
+                results = list(ex.map(_fetch_pdf, cands))
+            for url, c in zip(cands, results):  # cands va del mas nuevo al mas viejo
+                if c:
+                    content, used = c, url
+                    break
+        if content is None:
+            err = "no se encontro el PDF del reporte oficial"
+        else:
+            with pdfplumber.open(io.BytesIO(content)) as pdf:
+                text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+            data = parse_official_report(text)
+            _OFFICIAL["url"] = used
+            if not data:
+                err = "el PDF se descargo pero no se pudo leer"
     except Exception as e:
-        print(f"  reporte oficial NBA no disponible: {e}", file=sys.stderr)
-    _OFFICIAL.update(at=time.time(), data=data)
+        err = str(e)[:120]
+    if err:
+        print(f"  reporte oficial NBA no disponible: {err}", file=sys.stderr)
+    _OFFICIAL.update(at=time.time(), data=data, error=err)
+    # si fallo, reintentar en 3 min y no en 15
+    if not data:
+        _OFFICIAL["at"] = time.time() - (OFFICIAL_CACHE_MIN - 3) * 60
     return data
 
 
