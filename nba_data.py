@@ -739,10 +739,17 @@ def espn_team_injuries(espn_team_id):
             if key not in found:
                 found[key] = {**inj, "source": source}
 
+    roster_box = {}
+
+    def _roster_source():
+        data = get_json(f"{ESPN_BASE}/teams/{espn_team_id}/roster")
+        roster_box["athletes"] = _roster_athletes(data)
+        return _walk_injuries(data)
+
     sources = [
         ("liga", lambda: espn_league_injuries().get(str(espn_team_id), [])),
+        ("roster", _roster_source),
         ("equipo", lambda: _walk_injuries(get_json(f"{ESPN_BASE}/teams/{espn_team_id}/injuries"))),
-        ("roster", lambda: _walk_injuries(get_json(f"{ESPN_BASE}/teams/{espn_team_id}/roster"))),
         ("core", lambda: _core_team_injuries(espn_team_id)),
     ]
     for source, fn in sources:
@@ -759,18 +766,47 @@ def espn_team_injuries(espn_team_id):
     # se pudo consultar, al menos se descartan los marcados de otro equipo.
     tid = str(espn_team_id)
     items = [i for i in found.values() if i.get("team_id") in (None, "", "None", tid)]
-    try:
-        roster = espn_team_season_roster(espn_team_id)
-    except Exception:
-        roster = []
-    if roster:
-        ids = {str(p.get("player_id")) for p in roster if p.get("player_id")}
-        names = {_norm_name(p.get("name")) for p in roster if p.get("name")}
+    athletes = roster_box.get("athletes") or []
+    if not athletes:
+        try:
+            athletes = [{"id": p.get("player_id"), "name": p.get("name")}
+                        for p in espn_team_season_roster(espn_team_id)]
+        except Exception:
+            athletes = []
+    if athletes:
+        ids = {str(a["id"]) for a in athletes if a.get("id")}
+        names = {_norm_name(a["name"]) for a in athletes if a.get("name")}
         items = [i for i in items
                  if (i.get("athlete_id") and str(i["athlete_id"]) in ids) or _norm_name(i["name"]) in names]
+    else:
+        # Sin roster para confirmar: la fuente "equipo" es la que mezcla
+        # equipos, asi que sus datos no se usan.
+        items = [i for i in items if i.get("source") != "equipo"]
     if items or found:
         errors = []  # alguna fuente si respondio: la lista es confiable
     return items, errors
+
+
+def _roster_athletes(data):
+    """Jugadores (id, nombre) del JSON de roster de ESPN, en cualquiera de
+    sus formatos (lista plana o agrupada por posicion)."""
+    out = []
+
+    def walk(node):
+        if isinstance(node, list):
+            for x in node:
+                walk(x)
+        elif isinstance(node, dict):
+            if node.get("displayName") and node.get("id") and ("jersey" in node or "position" in node
+                                                                 or "injuries" in node or "fullName" in node):
+                out.append({"id": str(node["id"]), "name": node["displayName"]})
+                return
+            for k in ("athletes", "items"):
+                if k in node:
+                    walk(node[k])
+
+    walk(data)
+    return out
 
 
 def _norm_name(name):
