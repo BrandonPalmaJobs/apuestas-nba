@@ -752,9 +752,34 @@ def espn_team_injuries(espn_team_id):
             add(fn(), source)
         except Exception as e:
             errors.append(f"{source}: {str(e)[:120]}")
-    if found:
+    # FILTRO DE ROSTER: algunas fuentes de ESPN (p. ej. /teams/{id}/injuries)
+    # a veces regresan lesionados de TODA la liga; antes se aceptaban y un
+    # equipo salia con bajas de otros (Jaylen Brown, LeBron... en los 76ers).
+    # Solo cuenta quien este hoy en el roster de ESTE equipo; si el roster no
+    # se pudo consultar, al menos se descartan los marcados de otro equipo.
+    tid = str(espn_team_id)
+    items = [i for i in found.values() if i.get("team_id") in (None, "", "None", tid)]
+    try:
+        roster = espn_team_season_roster(espn_team_id)
+    except Exception:
+        roster = []
+    if roster:
+        ids = {str(p.get("player_id")) for p in roster if p.get("player_id")}
+        names = {_norm_name(p.get("name")) for p in roster if p.get("name")}
+        items = [i for i in items
+                 if (i.get("athlete_id") and str(i["athlete_id"]) in ids) or _norm_name(i["name"]) in names]
+    if items or found:
         errors = []  # alguna fuente si respondio: la lista es confiable
-    return list(found.values()), errors
+    return items, errors
+
+
+def _norm_name(name):
+    import unicodedata
+    s = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode().lower()
+    for suf in (" jr.", " jr", " sr.", " sr", " iii", " ii", " iv"):
+        if s.endswith(suf):
+            s = s[: -len(suf)]
+    return " ".join(s.replace(".", "").replace("'", "").split())
 
 
 def find_next_matchup(team_a, team_b, days_ahead=14):
