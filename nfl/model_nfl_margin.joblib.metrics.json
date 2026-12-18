@@ -2,42 +2,42 @@
   "comparacion": [
     {
       "modelo": "Baseline (formula margen local (spread))",
-      "mae": 10.1304,
-      "rmse": 13.061
+      "mae": 10.1222,
+      "rmse": 13.0549
     },
     {
       "modelo": "Regresion lineal (ridge)",
-      "mae": 9.9427,
-      "rmse": 12.7937
+      "mae": 9.9345,
+      "rmse": 12.7877
     },
     {
       "modelo": "Gradient Boosting",
-      "mae": 10.0625,
-      "rmse": 12.9537
+      "mae": 10.0734,
+      "rmse": 12.9655
     },
     {
       "modelo": "Ensamble (ridge + boosting)",
-      "mae": 9.9601,
-      "rmse": 12.8223
+      "mae": 9.9577,
+      "rmse": 12.825
     }
   ],
-  "sigma": 12.788452755384496,
-  "line_mae": 9.713546566321732,
+  "sigma": 12.782470619735651,
+  "line_mae": 9.704887218045112,
   "vs_line": {
-    "juegos": 1037,
-    "acierto": 0.4928,
+    "juegos": 1038,
+    "acierto": 0.4933,
     "acierto_dif_3+": 0.523,
     "juegos_dif_3+": 239,
     "acierto_dif_5+": 0.5714,
     "juegos_dif_5+": 63
   },
   "blend": {
-    "w_model": 0.20728722835251795,
-    "w_line": 0.9723655460859403,
-    "intercept": 0.23130079481450783,
-    "mae": 9.741572339938962
+    "w_model": 0.20649592250932916,
+    "w_line": 0.9726277786394295,
+    "intercept": 0.23354092000241278,
+    "mae": 9.73360967212981
   },
-  "brier_win": 0.21537854462365433,
-  "acc_win": 0.65315739868049,
-  "acc_win_blend": 0.6804901036757776
+  "brier_win": 0.2152068512277211,
+  "acc_win": 0.6534839924670434,
+  "acc_win_blend": 0.6807909604519774
 }
