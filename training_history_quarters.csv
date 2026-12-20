@@ -41,3 +41,4 @@ timestamp,n_games,modelo_q1,mae_q1,mae_q1_casa,acierto_ou_q1,modelo_q2,mae_q2,ma
 2026-12-17T15:54:01,2780,Linea estilo casa (fraccion del total),6.504,6.504,0.5719,Linea estilo casa (fraccion del total),6.845,6.845,0.4964
 2026-12-18T15:49:10,2783,Linea estilo casa (fraccion del total),6.514,6.514,0.5699,Linea estilo casa (fraccion del total),6.843,6.843,0.4946
 2026-12-19T15:04:05,2795,Promedio ajustado (localia + back-to-back),6.467,6.468,0.5679,Linea estilo casa (fraccion del total),6.865,6.865,0.4964
+2026-12-20T15:19:04,2799,Linea estilo casa (fraccion del total),6.472,6.472,0.5714,Linea estilo casa (fraccion del total),6.86,6.86,0.5036
