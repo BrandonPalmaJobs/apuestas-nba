@@ -41,6 +41,61 @@ def _game_entry(g, entry, stats):
             "starter": bool(entry["starter"]), "group": n.position_group(entry)}
 
 
+# Con menos de estos juegos en su equipo actual, un recien llegado no puede ser
+# pick solido: en 69 cambios de equipo guardados (dic-2026) su promedio
+# anterior sobreestima un poco esos primeros juegos (~0.4 pts, ~1.2 min).
+NEW_TEAM_MIN_GAMES = 3
+_OTHER_INDEX = {"size": None, "season": None, "by_player": {}}
+
+
+def _season_player_index(season):
+    """{player_id: [(fecha, event_id, equipo, entrada del roster)]} con los
+    juegos de ESTA temporada que ya estan en el cache (el reentrenamiento
+    diario trae a los 30 equipos): no cuesta llamadas a ESPN."""
+    cache = n._load_summary_cache()
+    if _OTHER_INDEX["size"] == len(cache) and _OTHER_INDEX["season"] == season:
+        return _OTHER_INDEX["by_player"]
+    start, end = f"{season - 1}-10-01", f"{season}-09-01"
+    by_player = {}
+    for key, roster in list(cache.items()):
+        if not key.startswith("roster:"):
+            continue
+        _, eid, tid = key.split(":")
+        when = (cache.get(f"comp:{eid}") or {}).get("date") or ""
+        if not start <= when < end:
+            continue
+        for entry in roster or []:
+            if not entry["did_not_play"]:
+                by_player.setdefault(str(entry["player_id"]), []).append((when, eid, tid, entry))
+    _OTHER_INDEX.update(size=len(cache), season=season, by_player=by_player)
+    return by_player
+
+
+def add_previous_team_games(games, team_espn_id, player_id, season, window=WINDOW):
+    """Completa los juegos de un jugador con los que jugo ESTA temporada en
+    OTRO equipo (traspasos y firmas), en orden cronologico y sin pasar de
+    `window`. Los agregados llevan "otro_equipo" (abreviatura)."""
+    out = list(games)
+    for when, eid, tid, entry in sorted(_season_player_index(season).get(str(player_id), []),
+                                        key=lambda x: x[0], reverse=True)[:window]:
+        if tid == str(team_espn_id) or not n.player_stats_cached(eid, tid, entry["player_id"]):
+            continue
+        stats = n.espn_player_game_stats(eid, tid, entry["player_id"])
+        if stats and stats.get("minutes"):
+            other = n.team_by_espn_id(tid) or {}
+            out.append({**_game_entry({"date": when, "season": season}, entry, stats),
+                        "otro_equipo": other.get("abbreviation") or "otro"})
+    out.sort(key=lambda g: g["date"] or "")
+    return out[-window:]
+
+
+def new_team_info(games):
+    """(juegos con su equipo actual, equipo anterior) - el equipo anterior es
+    "" si toda la ventana es con el equipo actual."""
+    prev = [g["otro_equipo"] for g in games if g.get("otro_equipo")]
+    return len(games) - len(prev), (prev[-1] if prev else "")
+
+
 def player_recent_games(team_espn_id, player_id, season, window=WINDOW, buffer=6):
     """Ultimos `window` juegos REALES en los que el jugador SI jugo, en orden
     cronologico. Completa con la temporada anterior al arranque (ver
@@ -65,7 +120,7 @@ def player_recent_games(team_espn_id, player_id, season, window=WINDOW, buffer=6
             continue
         out.append(_game_entry(g, entry, stats))
     out.reverse()
-    return out
+    return add_previous_team_games(out, team_espn_id, player_id, season, window)
 
 
 def team_players_recent_games(team_espn_id, season, window=WINDOW, buffer=4, on_progress=None):
@@ -103,6 +158,13 @@ def team_players_recent_games(team_espn_id, season, window=WINDOW, buffer=4, on_
     roster = n.current_roster(team_espn_id)
     if roster:
         players = {pid: {**info, "name": roster[pid]} for pid, info in players.items() if pid in roster}
+        # Recien llegados: tambien sus juegos de esta temporada con el equipo
+        # anterior (aunque todavia no debuten con este).
+        for pid, name in roster.items():
+            info = players.get(pid) or {"name": name, "games": []}
+            merged = add_previous_team_games(info["games"], team_espn_id, pid, season, window)
+            if merged:
+                players[pid] = {**info, "games": merged}
     return players
 
 
@@ -174,7 +236,8 @@ def absent_teammates(rep_team, team_players, player_id=None, manual_out=()):
         if status is None:
             continue
         if any(s in status for s in OUT_STATUSES):
-            a = pdata.absent_info(info["games"])
+            # Solo juegos con ESTE equipo: lo que hacia en otro no deja hueco aqui.
+            a = pdata.absent_info([g for g in info["games"] if not g.get("otro_equipo")])
             if a:
                 absent.append(a)
                 out_names.append(info["name"])
@@ -352,8 +415,13 @@ def predict_slate(bundles, season=None, game_date=None, window=WINDOW, min_minut
             team_out = {x.lower() for x in team_out}
             for pid, info in players.items():
                 recent = info["games"]
-                if len(recent) < 3 or info["name"].lower() in team_out:
+                if len(recent) < 3 or info["name"].lower() in team_out | set(manual_out):
                     continue
+                own_status = next((st for nm, st in parse_injuries(rep_team)
+                                   if _name_match(nm, info["name"].lower())), "")
+                if any(s in own_status for s in OUT_STATUSES):
+                    continue
+                own_games, prev_team = new_team_info(recent)
                 absent, out_names, doubt_names = absent_teammates(rep_team, players, player_id=pid,
                                                                   manual_out=manual_out)
                 avg_min = r._avg([g["minutes"] for g in recent])
@@ -384,8 +452,8 @@ def predict_slate(bundles, season=None, game_date=None, window=WINDOW, min_minut
                     **{f"recent_{k}": [pc.stat_value(g, k) for g in recent] for k in preds},
                     "recent_min": [g["minutes"] for g in recent],
                     "season_games": row.get("season_games"),
-                    "estado_propio": next((st for nm, st in parse_injuries(rep_team)
-                                           if _name_match(nm, info["name"].lower())), ""),
+                    "estado_propio": own_status,
+                    "juegos_equipo": own_games, "equipo_anterior": prev_team,
                 })
     n.flush_cache()
     return pd.DataFrame(rows).sort_values(["game_date", "team", "min"], ascending=[True, True, False])
@@ -490,8 +558,13 @@ def _pick_row(row, k, cand, solid):
         "avg": row.get(f"avg_{k}"), "p_model": cand["p_model"],
         "hits": cand["hits"], "n": cand["n"], "score": cand["score"], "solido": solid,
         "companeros_fuera": row.get("companeros_fuera") or "",
+        "juegos_equipo": row.get("juegos_equipo"), "equipo_anterior": row.get("equipo_anterior") or "",
         "recent": [v for v in (row.get(f"recent_{k}") or []) if v is not None],
     }
+
+
+def _is_newcomer(row):
+    return bool(row.get("equipo_anterior")) and (row.get("juegos_equipo") or 0) < NEW_TEAM_MIN_GAMES
 
 
 def player_pick(row, k, bundles):
@@ -503,7 +576,7 @@ def player_pick(row, k, bundles):
     cand = _pick_for_prop(row[f"pred_{k}"], row.get(f"recent_{k}") or [], curve, PICK_MIN_LINE[k],
                           avg=row.get(f"avg_{k}"))
     if cand:
-        return _pick_row(row, k, cand, True)
+        return _pick_row(row, k, cand, not _is_newcomer(row))
     cand = _fallback_pick(row[f"pred_{k}"], row.get(f"recent_{k}") or [], curve, PICK_MIN_LINE[k],
                           avg=row.get(f"avg_{k}"))
     return _pick_row(row, k, cand, False) if cand else None
@@ -524,7 +597,8 @@ def recommend_picks(df, bundles, per_stat=2):
         if len(mins) < 3 or stx.mean(mins) < FALLBACK_MIN_MINUTES:
             continue
         stable = (len(mins) >= PICK_MIN_GAMES and stx.mean(mins) >= PICK_MIN_MINUTES
-                  and stx.pstdev(mins) / stx.mean(mins) <= PICK_MAX_MIN_CV)
+                  and stx.pstdev(mins) / stx.mean(mins) <= PICK_MAX_MIN_CV
+                  and not _is_newcomer(row))
         for k in PICK_PROPS:
             if k not in bundles or f"pred_{k}" not in row:
                 continue

@@ -518,6 +518,7 @@ def _compute_props(jugador, equipo_jugador, equipo_rival, season, window, log_th
 
     return {
         "player_name": player_name, "team": team["full_name"], "opponent": opponent["full_name"],
+        "new_team": pp.new_team_info(recent),
         "recent": [{k: g[k] for k in ("points", "rebounds", "assists")} for g in recent],
         "days_rest": rep_team.get("days_rest"), "is_b2b": rep_team.get("is_b2b"),
         "preds": preds,
@@ -552,6 +553,10 @@ def _render_props_result(res, run_id):
     recent = res["recent"]
     st.caption(f"Ultimos {len(recent)} juegos: " + ", ".join(
         f"{g['points']:.0f}p/{g['rebounds']:.0f}r/{g['assists']:.0f}a" for g in recent))
+    own_games, prev_team = res.get("new_team") or (len(recent), "")
+    if prev_team:
+        st.caption(f"🔁 Llegó de {prev_team}: {own_games} de esos juegos son con su equipo actual"
+                   + (", así que toma la predicción con más cautela." if own_games < pp.NEW_TEAM_MIN_GAMES else "."))
     if res.get("days_rest") is not None:
         alerta = " ⚠️ BACK-TO-BACK" if res.get("is_b2b") else ""
         st.caption(f"Descanso del equipo: {res['days_rest']} dia(s){alerta}")
@@ -718,7 +723,9 @@ def _render_pick_card(p, bundles, momio, run, origen="recomendado"):
         f"{icono} **{p['player']}** ({p['team_abbr']}) — Mas de **{p['line']:.1f}**{nota}  \n"
         f"La rompio **{p['hits']} de {p['n']}** · prob. realista {p['p_model']:.0%} · "
         f"prediccion {p['pred']:.1f} (promedio {p['avg']:.1f}) · {p['min']:.0f} min"
-        + (f"  \n🚑 Fuera en su equipo: {p['companeros_fuera']}" if p["companeros_fuera"] else ""))
+        + (f"  \n🚑 Fuera en su equipo: {p['companeros_fuera']}" if p["companeros_fuera"] else "")
+        + (f"  \n🔁 Llegó de {p['equipo_anterior']}: {p['juegos_equipo']} de sus {p['n']} juegos "
+           f"son con {p['team_abbr']}" if p.get("equipo_anterior") else ""))
     key = f"{run}_{origen}_{p['event_id']}_{p['player_id']}_{p['prop']}"
     e1, e2 = col1.columns([1, 2])
     my_line = e1.number_input("Probar otra linea", value=float(p["line"]), step=1.0, min_value=0.5,
@@ -758,7 +765,8 @@ def _render_recommended_picks(df, bundles, run):
         f"Por cada partido, en PUNTOS, REBOTES y ASISTENCIAS: ⭐ = pasa todas las pruebas ({pp.PICK_MIN_MINUTES}+ "
         f"minutos estables, sin lesion, la rompio en {pp.PICK_MIN_HIT:.0%}+ de sus juegos y el modelo lo ve "
         f"arriba). ⚠️ = relleno para completar la categoria: el mejor que sigue, con su linea mas segura, pero "
-        f"NO paso todas las pruebas. 👤 = jugador que agregaste tu. En todos puedes probar otra linea.")
+        f"NO paso todas las pruebas. 🔁 = recien llegado: cuenta sus juegos con el equipo anterior y no puede ser ⭐ "
+        f"hasta llevar {pp.NEW_TEAM_MIN_GAMES} con el nuevo. 👤 = jugador que agregaste tu. En todos puedes probar otra linea.")
 
     iconos = {"points": "🏀 Puntos", "rebounds": "💪 Rebotes", "assists": "🎯 Asistencias"}
     for event_id in df["event_id"].unique():
@@ -815,6 +823,8 @@ def _render_slate_table(df, bundles, run):
             "Prediccion": round(pred, 1), "Promedio": round(row[f"avg_{stat}"], 1)
             if pd.notna(row.get(f"avg_{stat}")) else None,
             "Fuera en su equipo": row.get("companeros_fuera") or "",
+            "Llego de": (f"{row['equipo_anterior']} ({row['juegos_equipo']} juegos aqui)"
+                         if row.get("equipo_anterior") else ""),
             "Linea": float(line),
             "Over %": round(ou["p_over"] * 100) if ou else None,
             "Ventaja %": round(ou["edge"] * 100, 1) if ou else None,
@@ -831,9 +841,9 @@ def _render_slate_table(df, bundles, run):
 
     edited = st.data_editor(
         tdf, key=f"slate_editor_{stat}_{run}_{len(lines)}", hide_index=True, use_container_width=True,
-        column_order=["Jugador", "Partido", "Min", "Prediccion", "Promedio", "Fuera en su equipo", "Linea", "Over %",
+        column_order=["Jugador", "Partido", "Min", "Prediccion", "Promedio", "Fuera en su equipo", "Llego de", "Linea", "Over %",
                       "Ventaja %", "Aposte"],
-        disabled=["Jugador", "Partido", "Min", "Prediccion", "Promedio", "Fuera en su equipo", "Over %",
+        disabled=["Jugador", "Partido", "Min", "Prediccion", "Promedio", "Fuera en su equipo", "Llego de", "Over %",
                   "Ventaja %"],
         column_config={
             "Linea": st.column_config.NumberColumn(step=0.5, format="%.1f", min_value=0.5),
