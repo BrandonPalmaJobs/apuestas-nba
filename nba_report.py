@@ -246,6 +246,14 @@ def probable_lineup(team, season, last_n=5, injured_names=None):
     if not counts or not n_games_checked:
         return None
 
+    # Solo quien SIGUE en el equipo HOY: los ultimos juegos traen a jugadores
+    # ya traspasados (ej. Aaron Gordon en Denver tras irse a Clippers). De paso
+    # se usa el nombre completo del roster: el box score solo trae el apellido
+    # y no cruzaba con el reporte de lesionados.
+    roster = n.current_roster(team["espn_id"])
+    if roster:
+        names = {pid: roster.get(str(pid), nm) for pid, nm in names.items()}
+
     injured_names = injured_names or []
     ranked = sorted(counts.items(), key=lambda x: -x[1])
 
@@ -255,7 +263,11 @@ def probable_lineup(team, season, last_n=5, injured_names=None):
 
     players = []
     excluidos = []
+    ya_no_estan = []
     for pid, c in ranked:
+        if roster and str(pid) not in roster:
+            ya_no_estan.append({"player_id": pid, "name": names[pid], "starts": c})
+            continue
         if _is_injured(names[pid]):
             excluidos.append({"player_id": pid, "name": names[pid], "starts": c})
             continue
@@ -263,7 +275,8 @@ def probable_lineup(team, season, last_n=5, injured_names=None):
         if len(players) == 5:
             break
 
-    return {"players": players, "excluidos_por_lesion": excluidos, "n_games_checked": n_games_checked}
+    return {"players": players, "excluidos_por_lesion": excluidos,
+            "ya_no_estan": ya_no_estan, "roster_confirmado": bool(roster), "n_games_checked": n_games_checked}
 
 
 def team_side_report(team, opponent, season, last_n, lesionado_override=None, as_of_date=None):
@@ -368,9 +381,9 @@ def team_side_report(team, opponent, season, last_n, lesionado_override=None, as
     # reporte de lesionados dia-por-dia que no existe publicamente).
     # Solo cuentan los que de verdad no juegan (Out/Doubtful/Suspension): un
     # Questionable o Day-To-Day casi siempre termina jugando.
-    status_by_name = {inj.split(" (")[0].lower(): inj.lower() for inj in injuries_auto}
+    status_by_name = {n._norm_name(inj.split(" (")[0]): inj.lower() for inj in injuries_auto}
     def _is_out(name):
-        st_ = status_by_name.get(str(name).lower(), "")
+        st_ = status_by_name.get(n._norm_name(name), "")
         return any(x in st_ for x in ("(out", "(doubtful", "(susp"))
     missing_regulars = (sum(1 for p in lineup_probable["excluidos_por_lesion"]
                             if _is_out(p["name"] if isinstance(p, dict) else p))
@@ -584,6 +597,10 @@ def print_team_block(rep, projection, quarters):
             excl = ", ".join(f"{p['name']} ({p['starts']}/{lp['n_games_checked']})"
                               for p in lp["excluidos_por_lesion"])
             print(f"    (excluidos por lesion: {excl})")
+        if lp.get("ya_no_estan"):
+            print(f"    (ya no estan en el equipo: {', '.join(p['name'] for p in lp['ya_no_estan'])})")
+        if not lp.get("roster_confirmado", True):
+            print("    (OJO: no se pudo confirmar el roster de hoy)")
     else:
         print("  Alineacion probable: N/D (sin juegos recientes suficientes).")
 

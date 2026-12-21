@@ -581,8 +581,12 @@ def espn_team_season_roster(espn_team_id, season=None):
     ROSTER_MAX_HOURS: antes se guardaba para siempre y no se enteraba de los
     movimientos del mercado."""
     global _cache_dirty
-    cache = _load_summary_cache()
     season = season or current_nba_season()
+    if season == current_nba_season():
+        now = current_roster(espn_team_id)
+        if now:
+            return [{"player_id": pid, "name": name} for pid, name in now.items()]
+    cache = _load_summary_cache()
     key = f"roster_season:{espn_team_id}:{season}"
     cached = cache.get(key)
     if isinstance(cached, dict) and time.time() - cached.get("fetched", 0) < ROSTER_MAX_HOURS * 3600:
@@ -603,18 +607,45 @@ def espn_team_season_roster(espn_team_id, season=None):
 
 
 ROSTER_MAX_HOURS = 12
+# El roster de HOY se vuelve a pedir cada 2 h. Si ESPN falla se usa el ultimo
+# bueno, pero nunca uno de mas de 24 h (un trade ya lo habria cambiado).
+ROSTER_NOW_HOURS = 2
+ROSTER_STALE_HOURS = 24
+
+
+def current_roster(espn_team_id):
+    """{id (texto): nombre completo} del roster de HOY (site /teams/{id}/roster,
+    una sola consulta). None si no se pudo confirmar.
+
+    NO se usa la lista por temporada de la API 'core' como respaldo: es de
+    toda la temporada, no de hoy, y puede conservar a jugadores ya
+    traspasados."""
+    global _cache_dirty
+    cache = _load_summary_cache()
+    key = f"roster_now:{espn_team_id}"
+    cached = cache.get(key)
+    age = time.time() - cached.get("fetched", 0) if isinstance(cached, dict) else None
+    if age is not None and age < ROSTER_NOW_HOURS * 3600:
+        return dict(cached["players"])
+    try:
+        athletes = _roster_athletes(get_json(f"{ESPN_BASE}/teams/{espn_team_id}/roster"))
+    except Exception as e:
+        print(f"  no se pudo consultar el roster actual ({e})", file=sys.stderr)
+        athletes = []
+    players = {a["id"]: a["name"] for a in athletes}
+    if len(players) >= 8:  # menos que eso es una respuesta incompleta
+        cache[key] = {"fetched": time.time(), "players": players}
+        _cache_dirty = True
+        return dict(players)
+    if age is not None and age < ROSTER_STALE_HOURS * 3600:
+        return dict(cached["players"])
+    return None
 
 
 def current_roster_ids(espn_team_id):
     """IDs (texto) de quienes estan HOY en el roster del equipo - None si no
     se pudo consultar (en ese caso no se filtra nada)."""
-    try:
-        roster = espn_team_season_roster(espn_team_id)
-    except Exception as e:
-        print(f"  no se pudo consultar el roster actual ({e})", file=sys.stderr)
-        return None
-    ids = {str(p["player_id"]) for p in roster if p.get("player_id")}
-    return ids or None
+    return set(current_roster(espn_team_id) or ()) or None
 
 
 def resolve_player_espn(espn_team_id, name_query, season=None):

@@ -603,6 +603,16 @@ def starters_out_today(history, team_espn_id, manual_out=()):
     names = {}
     for g in history:
         names.update(g.get("names") or {})
+    # Nombre completo del roster de hoy (el box score solo trae el apellido y
+    # no cruzaba con el reporte). Un titular que ya se fue del equipo SI
+    # cuenta en el numero (asi se midio al entrenar: habitual que no juega),
+    # pero no se muestra como baja de hoy.
+    roster = n.current_roster(team_espn_id)
+    se_fueron = 0
+    if roster:
+        se_fueron = sum(pid not in roster for pid in regs)
+        regs = {pid for pid in regs if pid in roster}
+        names.update(roster)
     try:
         injuries, _ = n.espn_team_injuries(team_espn_id)
     except Exception:
@@ -616,9 +626,9 @@ def starters_out_today(history, team_espn_id, manual_out=()):
             out.append(names[pid])
             continue
         for inj in injuries:
-            if inj["name"].lower() == nm and any(w in inj["status"].lower() for w in OUT_WORDS):
+            if n._norm_name(inj["name"]) == n._norm_name(nm) and any(w in inj["status"].lower() for w in OUT_WORDS):
                 out.append(names[pid])
-    return len(out), out
+    return len(out) + se_fueron, out
 
 
 def predict_game(bundles, home, away, start_iso, season=None, manual_out=()):
@@ -635,7 +645,12 @@ def predict_game(bundles, home, away, start_iso, season=None, manual_out=()):
     hf = side_features(hh, start, home_out, venue=True, game_venue_id=home["espn_id"])
     af = side_features(ah, start, away_out, venue=False, game_venue_id=home["espn_id"])
     row = game_row(hf, af, start_iso, share)
-    roster_names = sorted({nm for g in hh[-5:] + ah[-5:] for nm in (g.get("names") or {}).values()})
+    roster_names = set()
+    for hist, tid in ((hh, home["espn_id"]), (ah, away["espn_id"])):
+        now = n.current_roster(tid)
+        roster_names |= (set(now.values()) if now else
+                         {nm for g in hist[-5:] for nm in (g.get("names") or {}).values()})
+    roster_names = sorted(roster_names)
     out = {"row": row, "home_f": hf, "away_f": af, "roster_names": roster_names,
            "home_out_names": home_out_names, "away_out_names": away_out_names}
     for q, b in bundles.items():

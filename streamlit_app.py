@@ -178,6 +178,11 @@ def render_team_block(rep, projection, quarters, col):
                 excl = ", ".join(f"{p['name']} ({p['starts']}/{lp['n_games_checked']})"
                                   for p in lp["excluidos_por_lesion"])
                 st.caption(f"⚠️ Excluidos por lesión: {excl}")
+            if lp.get("ya_no_estan"):
+                st.caption("🔁 Ya no están en el equipo: " + ", ".join(p["name"] for p in lp["ya_no_estan"]))
+            if not lp.get("roster_confirmado", True):
+                st.warning("⚠️ No se pudo confirmar el roster de hoy con ESPN: puede aparecer alguien "
+                           "que ya cambió de equipo.")
         else:
             st.caption("Alineación probable: N/D (sin juegos recientes suficientes).")
 
