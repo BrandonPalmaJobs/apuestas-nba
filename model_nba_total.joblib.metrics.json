@@ -6,8 +6,8 @@
   },
   {
     "modelo": "Regresion lineal",
-    "mae": 15.3528,
-    "rmse": 19.2114
+    "mae": 15.3478,
+    "rmse": 19.2091
   },
   {
     "modelo": "Gradient Boosting",

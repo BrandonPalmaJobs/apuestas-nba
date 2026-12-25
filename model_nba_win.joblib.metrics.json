@@ -8,13 +8,13 @@
   {
     "modelo": "Regresion logistica",
     "accuracy": 0.6397,
-    "auc": 0.7082,
-    "brier": 0.2195
+    "auc": 0.7076,
+    "brier": 0.2198
   },
   {
     "modelo": "Gradient Boosting",
-    "accuracy": 0.6327,
-    "auc": 0.7034,
-    "brier": 0.2193
+    "accuracy": 0.645,
+    "auc": 0.7052,
+    "brier": 0.2185
   }
 ]

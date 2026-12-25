@@ -7,11 +7,11 @@
   {
     "modelo": "Regresion lineal",
     "mae": 0.5381,
-    "rmse": 0.7481
+    "rmse": 0.748
   },
   {
     "modelo": "Gradient Boosting",
-    "mae": 0.5482,
+    "mae": 0.5436,
     "rmse": 0.7453
   },
   {
