@@ -49,3 +49,4 @@ timestamp,n_games,modelo_q1,mae_q1,mae_q1_casa,acierto_ou_q1,modelo_q2,mae_q2,ma
 2026-12-25T16:38:04,2837,Promedio ajustado (localia + back-to-back),6.557,6.569,0.5458,Regresion lineal,6.883,6.885,0.5528
 2026-12-26T15:45:40,2842,Promedio ajustado (localia + back-to-back),6.548,6.57,0.5474,Regresion lineal,6.883,6.891,0.5614
 2026-12-27T16:15:12,2850,Promedio ajustado (localia + back-to-back),6.598,6.612,0.5509,Linea estilo casa (fraccion del total),6.837,6.837,0.5333
+2026-12-28T20:06:08,2862,Promedio ajustado (localia + back-to-back),6.587,6.59,0.547,Linea estilo casa (fraccion del total),6.787,6.787,0.5226
