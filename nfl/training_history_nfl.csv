@@ -11,3 +11,4 @@ timestamp,n_rows,modelo_total,mae_total,mae_total_baseline,mae_total_linea,ou_ac
 2026-12-22T17:31:37,5388,Regresion lineal (ridge),10.3155,10.5742,10.1756,0.4935,Regresion lineal (ridge),9.918,10.105,9.6942,0.4919,0.6524
 2026-12-25T17:14:38,5389,Regresion lineal (ridge),10.3154,10.5771,10.1713,0.4939,Regresion lineal (ridge),9.9098,10.0959,9.6875,0.4924,0.6527
 2026-12-27T18:51:13,5394,Regresion lineal (ridge),10.3149,10.5784,10.1682,0.4926,Regresion lineal (ridge),9.8953,10.0841,9.6691,0.492,0.6534
+2026-12-29T17:55:17,5404,Regresion lineal (ridge),10.3255,10.5922,10.184,0.4945,Regresion lineal (ridge),9.8988,10.0949,9.6644,0.4911,0.6548
